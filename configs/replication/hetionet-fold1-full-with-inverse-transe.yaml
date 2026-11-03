@@ -1,0 +1,81 @@
+# Ratajczak et al. (2022) TransE 재현: hetionet fold1 full
+# 원논문에 fold1 Original(full) TransE 최적 설정이 공개되지 않아 No Gene 설정을 그대로 씀 (방향 확인용)
+# 파일 이름이 결과 폴더 이름이 되고, evaluate_test.py가 그 이름에서 fold/데이터/모델을 읽으므로 바꾸지 말 것.
+job.type: train
+job.device: cuda
+dataset.name: hetionet-fold1-full-with-inverse
+model: transe
+import: [transe, MyFile]
+
+# 원논문 평가: 약물×질병 행렬만 점수 매겨 MRR (양방향 평균). 검증 지표 = mrr_avg_val
+eval.type: MyJob
+user:
+  dataset: hetionet
+  fold: 1
+  dataset_variant: full-with-inverse
+
+# 원논문은 seed를 고정하지 않음. 재현성을 위해 우리는 0으로 고정
+random_seed.default: 0
+
+train:
+  type: negative_sampling
+  max_epochs: 400
+  batch_size: 256
+  loss: kl
+  auto_correct: true
+  optimizer:
+    default:
+      type: Adagrad
+      args:
+        lr: 0.019739391547314692
+  lr_scheduler: ReduceLROnPlateau
+  lr_scheduler_args:
+    mode: max
+    factor: 0.95
+    threshold: 0.0001
+    patience: 7
+  checkpoint:
+    every: 5
+    keep: 3
+
+valid:
+  every: 2
+  split: valid
+  metric: mrr_avg_val
+  early_stopping:
+    patience: 3
+
+# 균등 negative sampling, 정답 필터링 꺼짐 (= 우리 실험의 조건 U)
+negative_sampling:
+  sampling_type: uniform
+  with_replacement: true
+  num_samples:
+    s: 3
+    o: 110
+  filtering:
+    s: false
+    o: false
+
+lookup_embedder:
+  dim: 256
+  initialize: xavier_normal_
+  initialize_args:
+    xavier_normal_:
+      gain: 1.0
+  regularize: lp
+  regularize_args:
+    p: 2
+    weighted: false
+
+transe:
+  l_norm: 1.0
+  entity_embedder:
+    dropout: 0.064239545725286
+    normalize:
+      p: 2.0
+    regularize_weight: 1.8529932573437773e-06
+  relation_embedder:
+    dropout: 0.0006243246607482433
+    normalize:
+      p: -1.0
+    regularize_weight: 1.5290994476527061e-06
