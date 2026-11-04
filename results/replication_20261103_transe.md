@@ -2,6 +2,7 @@
 
 실행: `jobs/replicate_transe.sh {full,nogene}`, A5000, seed 0, LibKGE 9bca31f + metafilter-experiment d1aca45.
 평가: 원논문 evaluate_test.py (약물×질병 행렬, filtered, CxD·DxC 평균). 비교 기준: 원논문 보충자료 Table S9.
+Original MRR은 본문 Table 2(Hetionet TransE Original 0.2232)와도 일치. No Gene 수치는 보충자료(S9)에만 있음.
 
 | 시험셋 (양방향 평균) | 원논문 Original | 우리 Original | 원논문 No Gene | 우리 No Gene |
 |---|---|---|---|---|
