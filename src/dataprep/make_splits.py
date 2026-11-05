@@ -2,6 +2,7 @@ import collections
 import hashlib
 import json
 import random
+import shutil
 from check_structure import load, DATA
 from pathlib import Path
 
@@ -57,7 +58,8 @@ def write_triples(path, triples):
         for s, r, t in triples:
             f.write(f"{e2i[s]}\t{r2i[r]}\t{e2i[t]}\n")
 
-OUT.mkdir(exist_ok=True)
+shutil.rmtree(OUT, ignore_errors=True)  # 옛 파일이 manifest에 섞이지 않게 (언제든 다시 생성 가능)
+OUT.mkdir()
 with open(OUT / "entities.tsv", "w", encoding="utf-8", newline="\n") as f:
     for i, e in enumerate(ents):
         f.write(f"{i}\t{e}\t{kind[e]}\n")
@@ -139,6 +141,7 @@ def sha256(path):
     return h.hexdigest()
 
 rel_types = {r : (kind[s], kind[t]) for s, r, t in base+ctd}
+assert all(rel_types[r] == (kind[s], kind[t]) for s, r, t in base+ctd)  # 관계마다 유형 쌍이 하나
 
 fold_info = {}
 
@@ -159,6 +162,7 @@ for k, sp in enumerate(splits, start=1):
                     f"\t{nt_k[h]}\t{nt_k[t]}\t{nt_r[h]}\t{nt_r[t]}\n")
 
     vd = collections.Counter(t for _, _, t in sp["valid"])
+    vd_e1 = collections.Counter(t for s, _, t in sp["valid"] if s in sp["common"] and t in sp["common"])
     fold_info[f"fold{k}"] = {
         "test" : len(sp["test"]), "valid" : len(sp["valid"]),
         "keep_edges" : len(sp["keep"]), "remove_edges" : len(sp["remove"]),
@@ -168,7 +172,8 @@ for k, sp in enumerate(splits, start=1):
         "excluded_test" : len(sp["excluded"]["test"]),
         "excluded_valid" : len(sp["excluded"]["valid"]),
         "valid_diseases" : len(vd),
-        "valid_max_per_disease" : max(vd.values())
+        "valid_max_per_disease" : max(vd.values()),
+        "valid_e1_per_disease" : dict(vd_e1),
     }
 
 
@@ -178,6 +183,7 @@ manifest = {
     "seed" : SEED,
     "removed_relations" : ["CpD"],
     "train_inverse" : True,
+    "inverse_stored_in_files" : False,  # 역관계는 로더가 붙임
     "n_entities" : len(ents), "n_relations": len(rels),
     "folds" : fold_info,
     "conditions": {
