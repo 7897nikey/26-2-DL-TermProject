@@ -36,7 +36,18 @@ def load_relations(path):
 
     return relation_to_id, id_to_relation
 
-def load_triples(path):
+def load_triples(path, use_cache=True):
+    """Load triples from TSV and reuse a newer local tensor cache."""
+    path = Path(path)
+    cache_path = path.with_suffix(path.suffix + '.pt')
+
+    if (
+        use_cache
+        and cache_path.exists()
+        and cache_path.stat().st_mtime >= path.stat().st_mtime
+    ):
+        return torch.load(cache_path, map_location='cpu')
+
     with open(path, 'r', encoding='utf-8') as f:
         reader = csv.reader(f, delimiter='\t')
 
@@ -49,6 +60,9 @@ def load_triples(path):
             triples.append((head_id, relation_id, tail_id))
     
     triples = torch.tensor(triples, dtype=torch.long)
+
+    if use_cache:
+        torch.save(triples, cache_path)
 
     return triples
 
@@ -64,14 +78,18 @@ def load_negative_pool(path):
     return negative_pool
 
 def add_inverse_relations(triples, num_relations):
-    original_triples = triples.clone()
-    inverse_triples = original_triples.clone()
+    """Append inverse triples with one output allocation."""
+    n_triples = triples.size(0)
+    relations = torch.empty(
+        (2 * n_triples, 3),
+        dtype=triples.dtype,
+        device=triples.device,
+    )
 
-    inverse_triples[:, 0] = original_triples[:, 2]
-    inverse_triples[:, 2] = original_triples[:, 0]
-    inverse_triples[:, 1] = original_triples[:, 1] + num_relations
-
-    relations = torch.cat([original_triples, inverse_triples], dim=0)
+    relations[:n_triples] = triples
+    relations[n_triples:, 0] = triples[:, 2]
+    relations[n_triples:, 1] = triples[:, 1] + num_relations
+    relations[n_triples:, 2] = triples[:, 0]
 
     return relations
 
@@ -128,27 +146,23 @@ def load_dataset(data_dir, fold, variant):
     return dataset
 
 
-def create_train_loader(triples, batch_size):
+def create_train_loader(
+    triples,
+    batch_size,
+    num_workers=0,
+    pin_memory=False,
+):
     dataset = TensorDataset(triples)
 
     train_loader = DataLoader(
-        dataset, 
-        batch_size=batch_size, 
-        shuffle=True
+        dataset,
+        batch_size=batch_size,
+        shuffle=True,
+        num_workers=num_workers,
+        pin_memory=pin_memory,
+        persistent_workers=num_workers > 0,
     )
 
     return train_loader
 
 
-"""
-def inspect_relation_types(train_triples, entity_to_type):
-    relation_types = {}
-
-    for head, relation, tail in train_triples.tolist():
-        head_type = entity_to_type[head]
-        tail_type = entity_to_type[tail]
-
-        relation_types.setdefault(relation, set()).add((head_type, tail_type))
-
-    return relation_types
-"""
