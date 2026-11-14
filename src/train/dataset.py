@@ -93,7 +93,7 @@ def add_inverse_relations(triples, num_relations):
 
     return relations
 
-def load_dataset(data_dir, fold, variant):
+def load_dataset(data_dir, fold, variant, sampling_type,pool_variant=None):
     if variant not in ['keep', 'remove']:
         raise ValueError(f"Invalid variant: {variant}. Must be 'keep' or 'remove'.")
     if fold not in [1, 2, 3, 4, 5]:
@@ -109,8 +109,18 @@ def load_dataset(data_dir, fold, variant):
     test_path = data_dir / fold_dir / 'test.tsv'
 
     train_path = data_dir / fold_dir / variant / 'train.tsv'
-    neg_pool_U_path = data_dir / fold_dir / variant / 'neg_pool_U.txt'
-    neg_pool_T_path = data_dir / fold_dir / variant / 'neg_pool_T.txt'
+
+    if pool_variant is None:
+        pool_variant = variant
+
+    if sampling_type == 'U':
+        neg_pool_U_path = data_dir / fold_dir / pool_variant / 'neg_pool_U.txt'
+        neg_pool = load_negative_pool(neg_pool_U_path)
+    elif sampling_type == 'T':
+        neg_pool_T_path = data_dir / fold_dir / pool_variant / 'neg_pool_T.txt'
+        neg_pool = load_negative_pool(neg_pool_T_path)
+    else:
+        raise ValueError(f"Invalid sampling_type. Must be 'U' or 'T'.")
 
     entity_to_id, entity_to_type, entity_to_name = load_entities(entities_path)
 
@@ -120,8 +130,6 @@ def load_dataset(data_dir, fold, variant):
     valid_triples = load_triples(valid_path)
     test_triples = load_triples(test_path)
 
-    neg_pool_U = load_negative_pool(neg_pool_U_path)
-    neg_pool_T = load_negative_pool(neg_pool_T_path)
 
     num_original_relations = len(relation_to_id)
     train_with_inverse = add_inverse_relations(train_triples, num_original_relations)
@@ -136,8 +144,7 @@ def load_dataset(data_dir, fold, variant):
         "train_with_inverse": train_with_inverse,
         "valid_triples": valid_triples,
         "test_triples": test_triples,
-        "neg_pool_U": neg_pool_U,
-        "neg_pool_T": neg_pool_T,
+        "neg_pool": neg_pool,
         "num_entities": len(entity_to_id),
         "num_original_relations": num_original_relations,
         "num_relations": len(relation_to_id) * 2,

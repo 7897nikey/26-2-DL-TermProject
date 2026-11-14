@@ -6,9 +6,22 @@ def filter_pool_by_type(pool, entity_to_type, target_type):
     filtered_pool = torch.tensor(filtered_pool, dtype=torch.long)
     return filtered_pool
 
+def build_type_pools(neg_pool, entity_to_type):
+    filtered_pools = {}
+
+    for entity_id in neg_pool:
+        entity_type = entity_to_type[int(entity_id)]
+
+        if entity_type not in filtered_pools:
+            filtered_pools[entity_type] = []
+            
+        filtered_pools[entity_type].append(int(entity_id))
+
+    return filtered_pools
 
 
-def sample_negative_type_constrained(positive, neg_pool_T, entity_to_type, known_positives):
+
+def sample_negative_type_constrained(positive, type_pools, entity_to_type, known_positives):
     head, relation, tail = map(int, positive)
     head_type = entity_to_type[head]
     tail_type = entity_to_type[tail]
@@ -17,24 +30,26 @@ def sample_negative_type_constrained(positive, neg_pool_T, entity_to_type, known
 
 
     if head_change:
-        valid_candidates = [int(candidate) for candidate in neg_pool_T if entity_to_type[int(candidate)] == head_type and (int(candidate), relation, tail) not in known_positives]
+        max_attempts = 100
 
-        if len(valid_candidates) == 0:
-            raise ValueError("Empty valid_candidates.")
-        
-        head_candidate = random.choice(valid_candidates)
-            
-        return (head_candidate, relation, tail)
+        for _ in range(max_attempts):
+            candidate = int(random.choice(type_pools[head_type]))
+
+            if (candidate, relation, tail) not in known_positives:
+                return (candidate, relation, tail)
+
+        raise ValueError("Failed to sample a valid negative.")
             
     else:            
-        valid_candidates = [int(candidate) for candidate in neg_pool_T if entity_to_type[int(candidate)] == tail_type and (head, relation, int(candidate)) not in known_positives]
-            
-        if len(valid_candidates) == 0:
-            raise ValueError("Empty valid_candidates.")
-            
-        tail_candidate = random.choice(valid_candidates)            
-            
-        return (head, relation, tail_candidate)
+        max_attempts = 100
+
+        for _ in range(max_attempts):
+            candidate = int(random.choice(type_pools[tail_type]))
+
+            if (head, relation, candidate) not in known_positives:
+                return (head, relation, candidate)
+
+        raise ValueError("Failed to sample a valid negative.")        
 
 def sample_negative_unconstrained(positive, neg_pool_U, known_positives):
     head,relation,tail = map(int, positive)
@@ -61,17 +76,17 @@ def sample_negative_unconstrained(positive, neg_pool_U, known_positives):
 
         raise ValueError("Failed to sample a valid negative.")
 
-def sample_negative(positive,sampling_type,neg_pool_U,neg_pool_T,entity_to_type,known_positives):
+def sample_negative(positive,sampling_type,neg_pool,entity_to_type,known_positives):
     if sampling_type == "U":
-        return sample_negative_unconstrained(positive, neg_pool_U, known_positives)
+        return sample_negative_unconstrained(positive, neg_pool, known_positives)
 
     elif sampling_type == "T":
-        return sample_negative_type_constrained(positive, neg_pool_T, entity_to_type, known_positives)
+        return sample_negative_type_constrained(positive, neg_pool, entity_to_type, known_positives)
 
     else:
         raise ValueError(f"Invalid sampling_type: {sampling_type}. Must be 'U' or 'T'.")
 
-def sample_negative_batch(positive_batch, sampling_type, neg_pool_U, neg_pool_T, entity_to_type, known_positives, k):
+def sample_negative_batch(positive_batch, sampling_type, neg_pool, entity_to_type, known_positives, k):
     #k는 positive tuple하나당 negative sample의 수
     negative_tuples = []
 
@@ -80,8 +95,7 @@ def sample_negative_batch(positive_batch, sampling_type, neg_pool_U, neg_pool_T,
             negative_tuple = sample_negative(
                 positive,
                 sampling_type,
-                neg_pool_U,
-                neg_pool_T,
+                neg_pool,
                 entity_to_type,
                 known_positives
             )
