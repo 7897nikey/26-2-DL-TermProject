@@ -151,3 +151,70 @@ def validate(model, splits_dir, fold, condition, direction="inverse"):
     recs, _info = _run(model, splits_dir, fold, condition, "valid", meta, direction)
     summary = records.summarize(recs)
     return summary["E1"]["mrr_micro"], summary
+
+
+def plan_early_stopping(scores, patience=3):
+    """LibKGE TrainingJob의 early stopping 판정(kge/job/train.py, kge/util/metric.py)을 그대로 옮긴 것.
+
+    scores: 검증 순서대로의 점수 (클수록 좋음). 반환 (최고 인덱스, 실제로 평가한 개수, 조기 종료 여부).
+    - 최고 = 첫 번째 최댓값 (Metric.best_index: metrics.index(max(metrics)))
+    - 검증 직후, len > patience 이고 최고 인덱스 < len - patience 이면 멈춘다 (patience <= 0 이면 멈추지 않음)
+    """
+    seen = []
+    for s in scores:
+        seen.append(s)
+        best = seen.index(max(seen))
+        if patience > 0 and len(seen) > patience and best < len(seen) - patience:
+            return best, len(seen), True
+    if not seen:
+        raise ValueError("점수가 없다")
+    return seen.index(max(seen)), len(seen), False
+
+
+def _checkpoint_epochs(checkpoints):
+    import re
+    if isinstance(checkpoints, dict):
+        return {int(e): Path(p) for e, p in checkpoints.items()}
+    out = {}
+    for p in checkpoints:
+        m = re.fullmatch(r"checkpoint_(\d{5})\.pt", Path(p).name)
+        if m:  # checkpoint_best.pt 등은 건너뛴다
+            out[int(m.group(1))] = Path(p)
+    return out
+
+
+def select_checkpoint(checkpoints, splits_dir, fold, condition, every=2, patience=3, inverse="auto",
+                      dataset_dir=None):
+    """LibKGE 설정을 바꿀 수 없을 때의 대안: 저장된 에폭별 LibKGE 체크포인트를 validate로 평가해
+    계획서 3절 규칙(every 에폭마다 검증, patience)을 사후에 재현하고 최고 체크포인트를 고른다.
+
+    checkpoints: {에폭: 경로} 또는 경로 목록(checkpoint_00004.pt 형식 이름에서 에폭을 읽는다).
+    검증 에폭(every의 배수)의 체크포인트가 중간에 빠져 있으면 결정이 달라질 수 있으므로 ValueError.
+    반환: {"checkpoint", "epoch", "score", "curve": [에폭별 점수], "stopped_early", "last_validated_epoch"}
+    """
+    import libkge_adapter  # kge가 필요한 기능이라 함수 안에서
+
+    by_epoch = _checkpoint_epochs(checkpoints)
+    scheduled = sorted(e for e in by_epoch if e > 0 and e % every == 0)
+    if not scheduled:
+        raise ValueError(f"{every}의 배수 에폭 체크포인트가 없다: {sorted(by_epoch)}")
+    expected = list(range(every, scheduled[-1] + 1, every))
+    if scheduled != expected:
+        raise ValueError(f"검증 에폭 체크포인트가 빠져 있다: {sorted(set(expected) - set(scheduled))} "
+                         "(train.checkpoint.every와 keep을 확인)")
+
+    curve = []
+    for e in scheduled:
+        with libkge_adapter.LibKGEModel(by_epoch[e], splits_dir, inverse=inverse, dataset_dir=dataset_dir) as w:
+            score, summary = validate(w, splits_dir, fold, condition)
+        curve.append({"epoch": e, "e1_mrr_micro_valid": score, "e1_mrr_macro_valid": summary["E1"]["mrr_macro"],
+                      "e2_mrr_micro_valid": summary["E2"]["mrr_micro"],
+                      "e3_mrr_micro_valid": summary["E3"]["mrr_micro"]})
+        best, n, stopped = plan_early_stopping([c["e1_mrr_micro_valid"] for c in curve], patience)
+        if stopped:
+            break
+    best, n, stopped = plan_early_stopping([c["e1_mrr_micro_valid"] for c in curve], patience)
+    chosen = curve[best]
+    return {"checkpoint": str(by_epoch[chosen["epoch"]]), "epoch": chosen["epoch"],
+            "score": chosen["e1_mrr_micro_valid"], "curve": curve, "stopped_early": stopped,
+            "last_validated_epoch": curve[-1]["epoch"]}

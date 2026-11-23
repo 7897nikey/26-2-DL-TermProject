@@ -10,7 +10,6 @@ kge가 없으면(hetkg 환경) 이 파일만 skip. splits/ fold 1이 필요하�
 LibKGE 내부 번호 순서는 고정 seed로 우리 번호와 다르게 섞는다.
 """
 import json
-import random
 import subprocess
 import sys
 from pathlib import Path
@@ -23,6 +22,7 @@ pytest.importorskip("kge")
 EVAL = Path(__file__).resolve().parents[1]
 REPO = EVAL.parents[1]
 sys.path.insert(0, str(EVAL))
+import _libkge_data as _data  # noqa: E402
 import adapter  # noqa: E402
 import libkge_adapter as la  # noqa: E402
 import ranking  # noqa: E402
@@ -39,68 +39,15 @@ pytestmark = pytest.mark.skipif(not (SPLITS / "manifest.json").exists(),
                                 reason="splits/ 없음: python src/dataprep/make_splits.py 먼저 실행")
 
 
-def _rows(path):
-    return [list(map(int, r)) for r in ranking.read_tsv(path)]
-
-
-def build_dataset(out, fmt, with_inverse, extra_train=(), seed=0):
-    """splits fold 1 조건 A → LibKGE 데이터 폴더. fmt: "index"(우리 정수 번호) | "name"."""
-    out.mkdir(parents=True)
-    fd = SPLITS / f"fold{FOLD}"
-    train = _rows(fd / "keep" / "train.tsv") + [list(t) for t in extra_train]
-    ent_name = {int(i): n for i, n, _k in ranking.read_tsv(SPLITS / "entities.tsv")}
-    rel_name = {int(i): n for i, n in ranking.read_tsv(SPLITS / "relations.tsv")}
-
-    ents = sorted({x for h, _r, t in train for x in (h, t)})
-    rels = list(range(N_REL)) + (list(range(N_REL, 2 * N_REL)) if with_inverse else [])
-    rng = random.Random(seed)
-    rng.shuffle(ents)
-    rng.shuffle(rels)
-    e2l = {e: i for i, e in enumerate(ents)}
-    r2l = {r: i for i, r in enumerate(rels)}
-
-    def ext_e(e):
-        return str(e) if fmt == "index" else ent_name[e]
-
-    def ext_r(r):
-        base = r % N_REL
-        b = str(base) if fmt == "index" else rel_name[base]
-        return b if r < N_REL else b + "_inv"
-
-    with open(out / "entity_ids.del", "w", encoding="utf-8") as f:
-        f.writelines(f"{i}\t{ext_e(e)}\n" for i, e in enumerate(ents))
-    with open(out / "relation_ids.del", "w", encoding="utf-8") as f:
-        f.writelines(f"{i}\t{ext_r(r)}\n" for i, r in enumerate(rels))
-
-    def write(name, trs):
-        with open(out / name, "w", encoding="utf-8") as f:
-            f.writelines(f"{e2l[h]}\t{r2l[r]}\t{e2l[t]}\n" for h, r, t in trs)
-
-    if with_inverse:
-        train = train + [[t, r + N_REL, h] for h, r, t in train]
-    write("train.del", train)
-    write("valid.del", _rows(fd / "valid.tsv"))
-    write("test.del", _rows(fd / "test.tsv"))
-    subprocess.run([sys.executable, str(REPO / "src" / "replication" / "make_dataset_yaml.py"), str(out)],
-                   check=True, capture_output=True)  # 수정 금지 스크립트, 호출만
-    assert ents != sorted(ents)  # 일부러 다른 순서
-    return out
+_rows = _data.rows
+build_dataset = _data.build_dataset
 
 
 def write_config(path, dataset_dir, reciprocal, epochs):
-    model = ("model: reciprocal_relations_model\nreciprocal_relations_model.base_model.type: distmult\n"
-             if reciprocal else "model: distmult\n")
     c = TRAIN_CFG
-    path.write_text(
-        "job.type: train\njob.device: cpu\n"
-        f"dataset.name: {dataset_dir}\n"  # 절대경로: LibKGE가 os.path.join(kge/data, name)으로 찾으므로 그대로 쓰인다
-        "dataset.pickle: False\n" + model +
-        "random_seed: {default: 0, python: 0, torch: 0, numpy: 0}\n"
-        f"train: {{type: negative_sampling, max_epochs: {epochs}, batch_size: {c['batch_size']}, "
-        f"optimizer: {{default: {{type: Adagrad, args: {{lr: {c['lr']}}}}}}}, checkpoint: {{every: 1}}}}\n"
-        "valid.every: 0\n"
-        f"negative_sampling: {{num_samples: {{s: {c['num_samples']}, o: {c['num_samples']}}}}}\n"
-        f"lookup_embedder: {{dim: {c['dim']}}}\n", encoding="utf-8")
+    path.write_text(_data.base_config(dataset_dir, reciprocal, epochs, batch_size=c["batch_size"], lr=c["lr"],
+                                      dim=c["dim"], num_samples=c["num_samples"]) +
+                    "train.checkpoint.every: 1\nvalid.every: 0\n", encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
@@ -243,7 +190,9 @@ def test_evaluate_checkpoint(runs, tmp_path):
     meta = run_eval.read_meta(meta_path)
     assert records.summarize(records.read_records(tsv)) == summary == meta["summary"]
     assert set(meta) == set(run_eval.META_KEYS) | {"checkpoint_path", "checkpoint_sha256", "libkge_model",
-                                                    "libkge_check"}
+                                                    "libkge_check", "negative_sampling", "sampling_verified",
+                                                    "sampling_check"}
+    assert meta["sampling_verified"] is True and meta["negative_sampling"]["sampling_type"] == "uniform"
     assert meta["checkpoint_path"] == str(ckpt.resolve())
     assert meta["libkge_model"] == "reciprocal_relations_model(distmult)"
     assert meta["libkge_check"]["inverse_mode"] == "R" and meta["libkge_check"]["entity_id_format"] == "index"

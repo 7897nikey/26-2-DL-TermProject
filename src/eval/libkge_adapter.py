@@ -82,26 +82,76 @@ def _match_inverse(leftover, base_ext, inverse, ctd_id):
 
 
 class LibKGEModel:
-    """LibKGE 체크포인트를 평가 규약(num_relations / entity_representations / score_with / eval / train /
-    training)에 맞춰 감싼다."""
+    """LibKGE 모델을 평가 규약(num_relations / entity_representations / score_with / eval / train /
+    training)에 맞춰 감싼다.
 
-    def __init__(self, checkpoint_path, splits_dir, inverse="auto", device="cpu"):
+    - LibKGEModel(checkpoint_path, splits_dir, ...): 체크포인트 파일에서
+    - LibKGEModel.from_model(kge_model, splits_dir, ...): 학습 중인 메모리 속 모델에서 (libkge_job.py)
+    체크포인트에서 만든 경우 close()(또는 with 문)로 LibKGE 로그용 임시 폴더를 지운다.
+    """
+
+    def __init__(self, checkpoint_path, splits_dir, inverse="auto", device="cpu", dataset_dir=None):
+        import tempfile
+        import weakref
+
+        from kge import Config, Dataset
         from kge.model import KgeModel
         from kge.util.io import load_checkpoint
 
         self.checkpoint_path = str(Path(checkpoint_path).resolve())
         checkpoint = load_checkpoint(self.checkpoint_path, device=device)
-        self.kge = KgeModel.create_from(checkpoint)  # create_from이 eval()까지 한다
+        # create_from(use_tmp_log_folder=True)는 kge-* 임시 폴더를 만들고 지우지 않는다. 대신 우리가 만든
+        # 임시 폴더를 로그 폴더로 쓰게 하고(use_tmp_log_folder=False → checkpoint["folder"]), close()에서 지운다.
+        # 체크포인트 폴더에 kge.log/trace.yaml이 덧붙지 않게 하려는 것이기도 하다.
+        self._tmp = tempfile.TemporaryDirectory(prefix="eval-libkge-")
+        self._finalizer = weakref.finalize(self, self._tmp.cleanup)
+        checkpoint["folder"] = self._tmp.name
+        dataset = None
+        if dataset_dir is not None:
+            # KgeModel.create_from(checkpoint, dataset=...)는 주어진 데이터셋을 모델에 붙인다
+            # (Dataset.create_from: "If a dataset is provided, only its meta data will be updated").
+            dataset_dir = str(Path(dataset_dir).resolve())
+            ds_config = Config.create_from(checkpoint)
+            ds_config.log_folder = self._tmp.name
+            dataset = Dataset.create(ds_config, preload_data=False, folder=dataset_dir)
+        kge = KgeModel.create_from(checkpoint, dataset=dataset, use_tmp_log_folder=False)  # eval()까지 한다
+        self._setup(kge, splits_dir, inverse)
         self.device = device
-        config = self.kge.config
+
+    @classmethod
+    def from_model(cls, kge_model, splits_dir, inverse="auto"):
+        """학습 중인 LibKGE 모델(KgeModel)을 체크포인트 파일 없이 감싼다. 파라미터는 공유한다(복사 안 함)."""
+        self = cls.__new__(cls)
+        self.checkpoint_path = None
+        self._tmp = None
+        self._finalizer = None
+        self._setup(kge_model, splits_dir, inverse)
+        self.device = kge_model.config.get("job.device")
+        return self
+
+    def close(self):
+        """체크포인트에서 만든 경우 임시 로그 폴더를 지운다. 그 뒤로는 데이터셋을 새로 읽을 수 없다."""
+        if self._finalizer is not None:
+            self._finalizer()
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *exc):
+        self.close()
+        return False
+
+    def _setup(self, kge, splits_dir, inverse):
+        self.kge = kge
+        config = kge.config
         self.libkge_model = config.get("model")
         if self.libkge_model == "reciprocal_relations_model":
             self.libkge_model = "reciprocal_relations_model(" + \
                 config.get("reciprocal_relations_model.base_model.type") + ")"
-        if self.kge.get_s_embedder() is not self.kge.get_o_embedder():
+        if kge.get_s_embedder() is not kge.get_o_embedder():
             raise NotImplementedError("주어·목적어 임베더가 다른 모델은 아직 지원하지 않는다")
 
-        ds = self.kge.dataset
+        ds = kge.dataset
         self.libkge_dataset_folder = ds.folder
 
         # 개체
@@ -117,15 +167,28 @@ class LibKGEModel:
         assert n_rel == N_ORIGINAL_RELATIONS, n_rel
         rel_ext = list(ds.relation_ids())
         self.inverse_suffix = None
+        self.inverse_rule = None
         lib_rel_of = {}  # 우리 관계 번호(0~45) → LibKGE 관계 번호
         if config.get("model") == "reciprocal_relations_model":
             self.inverse_mode = "R"
+            self.inverse_rule = "libkge_reciprocal"
             self.relation_id_format, ours_r = detect_id_format(rel_ext, rel_to_id, n_rel, "관계")
             if sorted(ours_r) != list(range(n_rel)):
                 raise ValueError(f"R형인데 LibKGE 관계가 원래 관계 {n_rel}개와 다르다: {sorted(ours_r)}")
             for lib, r in enumerate(ours_r):
                 lib_rel_of[r] = lib
                 lib_rel_of[r + n_rel] = lib + ds.num_relations()
+        elif all(_as_index(e, 2 * n_rel) is not None for e in rel_ext) and \
+                any(_as_index(e, 2 * n_rel) >= n_rel for e in rel_ext):
+            # 정수 번호형 X형: 0~45, 역관계 = 원래 번호 + 23 (src/train/dataset.py add_inverse_relations 규칙)
+            self.relation_id_format = "index"
+            ours_r = [int(e) for e in rel_ext]
+            if sorted(ours_r) != list(range(2 * n_rel)):
+                raise ValueError(f"정수 번호형 관계에 {n_rel} 이상 번호가 있는데 0~{2 * n_rel - 1} 전부가 아니다: "
+                                 f"{sorted(ours_r)}")
+            self.inverse_mode = "X"
+            self.inverse_rule = f"offset+{n_rel}"
+            lib_rel_of = {r: lib for lib, r in enumerate(ours_r)}
         else:
             base_idx = [i for i, e in enumerate(rel_ext)
                         if _as_index(e, n_rel) is not None or e in rel_to_id]
@@ -140,6 +203,7 @@ class LibKGEModel:
                 self.inverse_mode = "X"
                 base_ext = {rel_ext[i]: r for i, r in zip(base_idx, ours_r)}
                 self.inverse_suffix, inv = _match_inverse(leftover, base_ext, inverse, rel_to_id["CtD"])
+                self.inverse_rule = "suffix:" + self.inverse_suffix
                 lib_index = {e: i for i, e in enumerate(rel_ext)}
                 for e, r in inv.items():
                     lib_rel_of[r + n_rel] = lib_index[e]
@@ -196,6 +260,7 @@ class LibKGEModel:
     def describe(self):
         return {"entity_id_format": self.entity_id_format, "relation_id_format": self.relation_id_format,
                 "inverse_mode": self.inverse_mode, "inverse_suffix": self.inverse_suffix,
+                "inverse_rule": self.inverse_rule,
                 "num_relations": self.num_relations, "libkge_model": self.libkge_model,
                 "n_missing_entities": len(self.missing_entities)}
 
@@ -268,14 +333,73 @@ def _sha256(path):
     return h.hexdigest()
 
 
+PURE_UNIFORM_CONDITIONS = ("A", "B")
+
+
+def check_sampling(wrapper, splits_dir, fold, condition):
+    """체크포인트 학습 설정의 음성 샘플링이 조건과 맞는지 대조.
+
+    - 순정 LibKGE uniform(train.type=negative_sampling, TrainingJobNegativeSampling, sampling_type=uniform)은
+      데이터셋의 모든 개체에서 균등하게 뽑는다(kge/util/sampler.py KgeUniformSampler: torch.randint).
+      → 조건 A/B만 가능하고, LibKGE 데이터셋 개체 집합 == 그 조건의 neg_pool_U.txt 여야 한다. 아니면 ValueError.
+    - A_prime/C/D + 순정 uniform → ValueError (순정 샘플러로는 만들 수 없다).
+    - 그 밖의 설정(커스텀 샘플러·학습 job, frequency, 1vsAll/KvsAll 등)은 팀 규약이 없으므로 경고와 함께 기록만,
+      sampling_verified=False.
+    """
+    import warnings
+
+    config = wrapper.kge.config
+    ns_block = config.get("negative_sampling")
+    train_type = config.get("train.type")
+    try:
+        train_class = config.get_default(f"{train_type}.class_name")
+    except KeyError:
+        train_class = None
+    pure = (train_type == "negative_sampling" and train_class == "TrainingJobNegativeSampling"
+            and config.get("negative_sampling.sampling_type") == "uniform")
+    filtering = {k: config.get(f"negative_sampling.filtering.{k}") for k in ("s", "p", "o")}
+    out = {"train_type": train_type, "train_class": train_class, "pure_uniform": pure,
+           "negative_sampling": ns_block, "filtering_off": not any(filtering.values())}
+    if not out["filtering_off"]:
+        warnings.warn(f"학습 중 음성 필터링이 켜져 있다 {filtering} (계획서 6절: 필터링하지 않는다)")
+
+    if not pure:
+        warnings.warn(f"순정 LibKGE uniform이 아니다 (train.type={train_type}, class={train_class}, "
+                      f"sampling_type={config.get('negative_sampling.sampling_type')}). "
+                      "커스텀 샘플러 규약이 없어 설정만 기록한다 (sampling_verified=False)")
+        out["sampling_verified"] = False
+        return out
+
+    if condition not in PURE_UNIFORM_CONDITIONS:
+        raise ValueError(f"조건 {condition}: 순정 LibKGE 샘플러로는 이 조건을 만들 수 없다, 커스텀 샘플러 필요 "
+                         "(순정 uniform은 데이터셋의 모든 개체에서 오답을 뽑는다)")
+    variant = adapter.graph_variant(splits_dir, condition)
+    pool = ranking.read_ids(Path(splits_dir) / f"fold{fold}" / variant / "neg_pool_U.txt")
+    ents = set(wrapper.lib_to_our_entity.tolist())
+    if ents != pool:
+        extra, lack = sorted(ents - pool), sorted(pool - ents)
+        raise ValueError(
+            f"순정 uniform은 LibKGE 데이터셋의 모든 개체를 오답으로 뽑는데, 그 개체 집합이 조건 {condition}의 "
+            f"{variant}/neg_pool_U.txt와 다르다: 데이터셋에만 {len(extra)}개(예: {extra[:3]}; 그 조건 학습 그래프의 "
+            f"고립 노드나 다른 그래프 노드가 오답으로 뽑혔다는 뜻), neg_pool_U에만 {len(lack)}개(예: {lack[:3]})")
+    out["sampling_verified"] = True
+    out["n_negative_pool"] = len(pool)
+    return out
+
+
 def evaluate_checkpoint(checkpoint_path, model_name, splits_dir, fold, condition, seed, split, out_dir,
-                        direction="inverse", overwrite=False, inverse="auto", device="cpu"):
-    """check_against_split을 통과한 뒤 run_eval.evaluate_model. meta.json에 체크포인트 정보를 덧붙인다."""
-    wrapper = LibKGEModel(checkpoint_path, splits_dir, inverse=inverse, device=device)
-    check = check_against_split(wrapper, splits_dir, fold, condition)
-    extra = {"checkpoint_path": wrapper.checkpoint_path,
-             "checkpoint_sha256": _sha256(wrapper.checkpoint_path),
-             "libkge_model": wrapper.libkge_model,
-             "libkge_check": check}
-    return run_eval.evaluate_model(wrapper, model_name, splits_dir, fold, condition, seed, split, out_dir,
-                                   direction=direction, overwrite=overwrite, extra_meta=extra)
+                        direction="inverse", overwrite=False, inverse="auto", device="cpu", dataset_dir=None):
+    """check_against_split·check_sampling을 통과한 뒤 run_eval.evaluate_model.
+    meta.json에 체크포인트 정보, negative_sampling 블록, sampling_verified를 덧붙인다."""
+    with LibKGEModel(checkpoint_path, splits_dir, inverse=inverse, device=device, dataset_dir=dataset_dir) as wrapper:
+        check = check_against_split(wrapper, splits_dir, fold, condition)
+        sampling = check_sampling(wrapper, splits_dir, fold, condition)
+        extra = {"checkpoint_path": wrapper.checkpoint_path,
+                 "checkpoint_sha256": _sha256(wrapper.checkpoint_path),
+                 "libkge_model": wrapper.libkge_model,
+                 "libkge_check": check,
+                 "negative_sampling": sampling["negative_sampling"],
+                 "sampling_verified": sampling["sampling_verified"],
+                 "sampling_check": {k: v for k, v in sampling.items() if k != "negative_sampling"}}
+        return run_eval.evaluate_model(wrapper, model_name, splits_dir, fold, condition, seed, split, out_dir,
+                                       direction=direction, overwrite=overwrite, extra_meta=extra)
