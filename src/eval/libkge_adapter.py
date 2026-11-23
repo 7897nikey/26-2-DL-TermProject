@@ -1,0 +1,281 @@
+"""LibKGE 체크포인트 → 평가 모델 규약(adapter.py 맨 위 "모델 담당자 안내") 래퍼.
+
+LibKGE(uma-pi1/kge, 팀 고정 커밋 9bca31fe) API를 쓴다. kge는 함수 안에서 import하므로 kge가 없는 환경
+(hetkg)에서도 이 파일을 import할 수 있다. Python 3.9 호환.
+
+지원하는 역관계 방식
+- R형: 정방향만 있는 데이터 + model: reciprocal_relations_model
+       우리 역관계 번호(r + 23) → LibKGE 번호(LibKGE의 r 번호 + LibKGE 관계 수)
+- X형: 역관계가 데이터에 별도 관계로 들어 있음(원논문 *-with-inverse 방식, 예: CtD_inv) + 일반 모델
+- 역관계가 없는 일반 모델: num_relations = 23 → adapter의 inverse 가드가 ValueError를 낸다
+
+주의
+- LibKGE 체크포인트에는 개체·관계 번호표가 없다. 학습 때 쓴 LibKGE 데이터 폴더(config의 dataset.name)가
+  평가 시점에도 같은 경로에 있어야 한다.
+- 외부 id(entity_ids.del / relation_ids.del 두 번째 열)는 우리 정수 번호 또는 이름
+  (예: Compound::DB00945, CtD) 중 한 가지 형식이어야 한다. 자동 판별한다.
+"""
+import hashlib
+import sys
+from pathlib import Path
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+import adapter  # noqa: E402
+import ranking  # noqa: E402
+import run_eval  # noqa: E402
+
+N_ORIGINAL_RELATIONS = 23
+AUTO_SUFFIXES = ("_inv", "_inverse", "_reciprocal", "_rev", "_reverse", "-inv", "-inverse")
+
+
+def _our_entities(splits_dir):
+    rows = ranking.read_tsv(Path(splits_dir) / "entities.tsv")
+    return {name: int(i) for i, name, _k in rows}, len(rows)
+
+
+def _our_relations(splits_dir):
+    rows = ranking.read_tsv(Path(splits_dir) / "relations.tsv")
+    return {name: int(i) for i, name in rows}, len(rows)
+
+
+def _as_index(ext, n):
+    """외부 id가 우리 정수 번호 형식이면 그 번호, 아니면 None. ("07"처럼 정규형이 아닌 것은 거부)"""
+    if ext.isdigit() and str(int(ext)) == ext and int(ext) < n:
+        return int(ext)
+    return None
+
+
+def detect_id_format(ext_ids, name_to_id, n, what):
+    """외부 id 목록 → ("index"|"name", 우리 번호 목록). 섞여 있거나 둘 다 아니면 ValueError."""
+    as_index = [_as_index(e, n) for e in ext_ids]
+    as_name = [name_to_id.get(e) for e in ext_ids]
+    all_index = all(v is not None for v in as_index)
+    all_name = all(v is not None for v in as_name)
+    if all_index and not all_name:
+        fmt, ours = "index", as_index
+    elif all_name and not all_index:
+        fmt, ours = "name", as_name
+    else:
+        n_i = sum(v is not None for v in as_index)
+        n_n = sum(v is not None for v in as_name)
+        bad = [e for e, a, b in zip(ext_ids, as_index, as_name) if a is None and b is None][:5]
+        raise ValueError(f"{what} 외부 id 형식을 판별할 수 없다: 전체 {len(ext_ids)}개 중 정수 번호형 {n_i}, "
+                         f"이름형 {n_n} (섞여 있거나 둘 다 아님). 어느 쪽도 아닌 예: {bad}")
+    if len(set(ours)) != len(ours):
+        raise ValueError(f"{what} 외부 id가 우리 번호 하나에 여러 번 대응한다")
+    return fmt, ours
+
+
+def _match_inverse(leftover, base_ext, inverse, ctd_id):
+    """X형: 남은 외부 관계 id를 '원래 관계 외부 id + 접미사'로 대응. 반환 (접미사, {외부 id: 우리 원래 번호})."""
+    suffixes = AUTO_SUFFIXES if inverse == "auto" else (inverse,)
+    for suf in suffixes:
+        cand = {b + suf: r for b, r in base_ext.items()}
+        if set(leftover) == set(cand):
+            return suf, {e: cand[e] for e in leftover}
+    ctd_ext = [b for b, r in base_ext.items() if r == ctd_id]  # 정수 번호형이면 "7"
+    ctd_like = sorted(e for e in list(base_ext) + list(leftover) if "CtD" in e or any(c in e for c in ctd_ext))
+    raise ValueError(f"역관계 이름을 찾지 못했다 (시도한 접미사 {list(suffixes)}). CtD가 들어간 관계 이름: {ctd_like}. "
+                     "inverse='<접미사>'로 지정하라.")
+
+
+class LibKGEModel:
+    """LibKGE 체크포인트를 평가 규약(num_relations / entity_representations / score_with / eval / train /
+    training)에 맞춰 감싼다."""
+
+    def __init__(self, checkpoint_path, splits_dir, inverse="auto", device="cpu"):
+        from kge.model import KgeModel
+        from kge.util.io import load_checkpoint
+
+        self.checkpoint_path = str(Path(checkpoint_path).resolve())
+        checkpoint = load_checkpoint(self.checkpoint_path, device=device)
+        self.kge = KgeModel.create_from(checkpoint)  # create_from이 eval()까지 한다
+        self.device = device
+        config = self.kge.config
+        self.libkge_model = config.get("model")
+        if self.libkge_model == "reciprocal_relations_model":
+            self.libkge_model = "reciprocal_relations_model(" + \
+                config.get("reciprocal_relations_model.base_model.type") + ")"
+        if self.kge.get_s_embedder() is not self.kge.get_o_embedder():
+            raise NotImplementedError("주어·목적어 임베더가 다른 모델은 아직 지원하지 않는다")
+
+        ds = self.kge.dataset
+        self.libkge_dataset_folder = ds.folder
+
+        # 개체
+        name_to_id, self.n_entities = _our_entities(splits_dir)
+        ent_ext = list(ds.entity_ids())
+        self.entity_id_format, ours = detect_id_format(ent_ext, name_to_id, self.n_entities, "개체")
+        self.lib_to_our_entity = np.array(ours, dtype=np.int64)  # LibKGE 번호 → 우리 번호
+        present = set(ours)
+        self.missing_entities = [i for i in range(self.n_entities) if i not in present]
+
+        # 관계
+        rel_to_id, n_rel = _our_relations(splits_dir)
+        assert n_rel == N_ORIGINAL_RELATIONS, n_rel
+        rel_ext = list(ds.relation_ids())
+        self.inverse_suffix = None
+        lib_rel_of = {}  # 우리 관계 번호(0~45) → LibKGE 관계 번호
+        if config.get("model") == "reciprocal_relations_model":
+            self.inverse_mode = "R"
+            self.relation_id_format, ours_r = detect_id_format(rel_ext, rel_to_id, n_rel, "관계")
+            if sorted(ours_r) != list(range(n_rel)):
+                raise ValueError(f"R형인데 LibKGE 관계가 원래 관계 {n_rel}개와 다르다: {sorted(ours_r)}")
+            for lib, r in enumerate(ours_r):
+                lib_rel_of[r] = lib
+                lib_rel_of[r + n_rel] = lib + ds.num_relations()
+        else:
+            base_idx = [i for i, e in enumerate(rel_ext)
+                        if _as_index(e, n_rel) is not None or e in rel_to_id]
+            self.relation_id_format, ours_r = detect_id_format([rel_ext[i] for i in base_idx], rel_to_id,
+                                                               n_rel, "관계")
+            if sorted(ours_r) != list(range(n_rel)):
+                raise ValueError(f"LibKGE 원래 관계가 {n_rel}개 전부가 아니다: {sorted(ours_r)}")
+            for i, r in zip(base_idx, ours_r):
+                lib_rel_of[r] = i
+            leftover = [e for i, e in enumerate(rel_ext) if i not in set(base_idx)]
+            if leftover:
+                self.inverse_mode = "X"
+                base_ext = {rel_ext[i]: r for i, r in zip(base_idx, ours_r)}
+                self.inverse_suffix, inv = _match_inverse(leftover, base_ext, inverse, rel_to_id["CtD"])
+                lib_index = {e: i for i, e in enumerate(rel_ext)}
+                for e, r in inv.items():
+                    lib_rel_of[r + n_rel] = lib_index[e]
+            else:
+                self.inverse_mode = "none"
+        self.lib_rel_of = lib_rel_of
+        self._num_relations = 2 * n_rel if self.inverse_mode in ("R", "X") else n_rel
+
+    # 평가 규약 ------------------------------------------------------------
+    @property
+    def num_relations(self):
+        return self._num_relations
+
+    @property
+    def training(self):
+        return self.kge.training
+
+    def train(self, mode=True):
+        self.kge.train(mode)
+        return self
+
+    def eval(self):
+        self.kge.eval()
+        return self
+
+    def entity_representations(self):
+        import torch
+        emb = self.kge.get_s_embedder().embed_all()
+        out = torch.zeros((self.n_entities, emb.shape[1]), dtype=emb.dtype, device=emb.device)
+        out[torch.as_tensor(self.lib_to_our_entity, device=emb.device)] = emb
+        return out
+
+    def score_with(self, h, rel_id, t):
+        import torch
+        if rel_id not in self.lib_rel_of:
+            raise ValueError(f"관계 {rel_id}가 이 모델에 없다 (inverse_mode={self.inverse_mode})")
+        idx = torch.tensor([self.lib_rel_of[rel_id]], dtype=torch.long, device=h.device)
+        p = self.kge.get_p_embedder().embed(idx).expand(h.shape[0], -1)
+        return self.kge.get_scorer().score_emb(h, p, t, combine="sp_")
+
+    # 대조용 ----------------------------------------------------------------
+    def train_triples_ours(self):
+        """LibKGE 학습 split을 우리 번호로: (정방향 [n,3], 역관계 트리플을 정방향으로 뒤집은 것 [m,3])."""
+        tr = self.kge.dataset.split("train").cpu().numpy().astype(np.int64)
+        h, r, t = (self.lib_to_our_entity[tr[:, 0]], tr[:, 1], self.lib_to_our_entity[tr[:, 2]])
+        # R형의 역관계 LibKGE 번호(원래 + 관계 수)는 데이터에 나오지 않으므로 대응표 하나로 충분하다
+        our_rel = {lib: ours for ours, lib in self.lib_rel_of.items()}
+        r_ours = np.array([our_rel[int(x)] for x in r], dtype=np.int64)
+        fwd = r_ours < N_ORIGINAL_RELATIONS
+        forward = np.stack([h[fwd], r_ours[fwd], t[fwd]], axis=1)
+        flipped = np.stack([t[~fwd], r_ours[~fwd] - N_ORIGINAL_RELATIONS, h[~fwd]], axis=1)
+        return forward, flipped
+
+    def describe(self):
+        return {"entity_id_format": self.entity_id_format, "relation_id_format": self.relation_id_format,
+                "inverse_mode": self.inverse_mode, "inverse_suffix": self.inverse_suffix,
+                "num_relations": self.num_relations, "libkge_model": self.libkge_model,
+                "n_missing_entities": len(self.missing_entities)}
+
+
+def _triple_set(arr):
+    return set(map(tuple, np.asarray(arr).tolist()))
+
+
+def check_against_split(wrapper, splits_dir, fold, condition):
+    """모델이 그 조건·fold의 학습 그래프로 학습됐는지 대조. 어긋나면 ValueError."""
+    root = Path(splits_dir)
+    fd = root / f"fold{fold}"
+    variant = adapter.graph_variant(splits_dir, condition)
+    ours = _triple_set([list(map(int, r)) for r in ranking.read_tsv(fd / variant / "train.tsv")])
+    forward, flipped = wrapper.train_triples_ours()
+    problems = []
+
+    fset = _triple_set(forward)
+    if len(fset) != len(forward):
+        problems.append(f"LibKGE 학습 정방향 트리플에 중복 {len(forward) - len(fset)}개")
+    if fset != ours:
+        problems.append(f"정방향 학습 트리플이 {condition}({variant}/train.tsv)와 다르다: "
+                        f"LibKGE에만 {len(fset - ours)}개, train.tsv에만 {len(ours - fset)}개")
+    if wrapper.inverse_mode == "X":
+        iset = _triple_set(flipped)
+        if iset != ours or len(iset) != len(flipped):
+            problems.append(f"역관계 트리플을 뒤집은 것이 train.tsv와 다르다: LibKGE에만 {len(iset - ours)}개, "
+                            f"train.tsv에만 {len(ours - iset)}개, 중복 {len(flipped) - len(iset)}개")
+    elif len(flipped):
+        problems.append(f"{wrapper.inverse_mode}형인데 학습 데이터에 역관계 트리플이 {len(flipped)}개 있다")
+
+    # valid/test CtD 쌍이 학습 데이터에 (어떤 관계로든, 어느 방향으로든) 없는지
+    held = set(ranking.read_pairs(fd / "valid.tsv")) | set(ranking.read_pairs(fd / "test.tsv"))
+    held |= {(d, c) for c, d in held}
+    pairs = {(h, t) for h, _r, t in fset} | {(t, h) for h, _r, t in _triple_set(flipped)}
+    leaked = sorted(pairs & held)
+    if leaked:
+        problems.append(f"학습 데이터에 이 fold의 valid/test CtD 쌍이 {len(leaked)}개 있다 (예: {leaked[:3]})")
+
+    # LibKGE 자체 검증(early stopping)에 test 쌍이 들어가면 튜닝 누수
+    lib_valid = wrapper.kge.dataset.split("valid").cpu().numpy().astype(np.int64)
+    test_pairs = set(ranking.read_pairs(fd / "test.tsv"))
+    vpairs = {(int(wrapper.lib_to_our_entity[h]), int(wrapper.lib_to_our_entity[t])) for h, _r, t in lib_valid}
+    vpairs |= {(t, h) for h, t in vpairs}
+    if vpairs & test_pairs:
+        problems.append(f"LibKGE valid split에 이 fold의 test CtD 쌍이 {len(vpairs & test_pairs)}개 있다")
+
+    # LibKGE 데이터에 없는 개체는 모두 그 조건 학습 그래프의 고립 개체여야 한다
+    connected = ranking.read_ids(fd / variant / "neg_pool_U.txt")
+    not_isolated = sorted(set(wrapper.missing_entities) & connected)
+    if not_isolated:
+        problems.append(f"LibKGE 데이터에 없는데 {variant} 학습 그래프에 연결된 개체 {len(not_isolated)}개 "
+                        f"(예: {not_isolated[:3]})")
+
+    if problems:
+        raise ValueError(f"체크포인트가 fold{fold} 조건 {condition}의 학습 그래프와 맞지 않는다:\n- " +
+                         "\n- ".join(problems))
+    out = wrapper.describe()
+    out.update({"fold": fold, "condition": condition, "graph_variant": variant,
+                "n_train_triples": int(len(forward) + len(flipped)), "n_train_forward": int(len(forward)),
+                "n_train_inverse": int(len(flipped))})
+    return out
+
+
+def _sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def evaluate_checkpoint(checkpoint_path, model_name, splits_dir, fold, condition, seed, split, out_dir,
+                        direction="inverse", overwrite=False, inverse="auto", device="cpu"):
+    """check_against_split을 통과한 뒤 run_eval.evaluate_model. meta.json에 체크포인트 정보를 덧붙인다."""
+    wrapper = LibKGEModel(checkpoint_path, splits_dir, inverse=inverse, device=device)
+    check = check_against_split(wrapper, splits_dir, fold, condition)
+    extra = {"checkpoint_path": wrapper.checkpoint_path,
+             "checkpoint_sha256": _sha256(wrapper.checkpoint_path),
+             "libkge_model": wrapper.libkge_model,
+             "libkge_check": check}
+    return run_eval.evaluate_model(wrapper, model_name, splits_dir, fold, condition, seed, split, out_dir,
+                                   direction=direction, overwrite=overwrite, extra_meta=extra)
