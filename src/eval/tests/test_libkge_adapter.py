@@ -10,7 +10,6 @@ kge가 없으면(hetkg 환경) 이 파일만 skip. splits/ fold 1이 필요하�
 LibKGE 내부 번호 순서는 고정 seed로 우리 번호와 다르게 섞는다.
 """
 import json
-import subprocess
 import sys
 from pathlib import Path
 

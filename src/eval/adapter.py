@@ -29,8 +29,6 @@ import json
 import sys
 from pathlib import Path
 
-import numpy as np
-
 try:
     import torch
 except ImportError:  # 그래프 계산 함수는 torch 없이도 쓸 수 있게

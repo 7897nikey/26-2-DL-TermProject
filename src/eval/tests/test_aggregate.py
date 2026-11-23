@@ -42,10 +42,11 @@ STRUCT = _structure() if (SPLITS / "manifest.json").exists() else None
 SHA = hashlib.sha256((SPLITS / "manifest.json").read_bytes()).hexdigest() if STRUCT else None
 
 
-def make_fake(out_dir, rr_fn, conditions=("A", "B", "C", "D"), seeds=(0, 1, 2), meta_fn=None, records_fn=None):
+def make_fake(out_dir, rr_fn, conditions=("A", "B", "C", "D"), seeds=(0, 1, 2), meta_fn=None, records_fn=None,
+              folds=(1, 2, 3, 4, 5)):
     """rr_fn(cond, seed, fold, setting, disease, drug) -> rr 로 가짜 결과 파일을 만든다."""
     for cond in conditions:
-        for fold in range(1, 6):
+        for fold in folds:
             for seed in seeds:
                 recs = []
                 for st in ("E1", "E2", "E3"):
@@ -319,26 +320,151 @@ def test_report_files(tmp_path):
 
 
 # 9. 끝까지 점검 (무작위 DummyModel) -------------------------------------------------
-def test_end_to_end_dummy(tmp_path):
+@pytest.fixture(scope="module")
+def dummy_out(tmp_path_factory):
+    """무작위 초기화 DummyModel로 4개 조건 × 5 fold × seed 3개 evaluate_model(test) (6단계 9번과 같은 데이터)."""
     torch = pytest.importorskip("torch")
     import adapter
     from dummy_model import DummyModel
 
+    out = tmp_path_factory.mktemp("dummy") / "out"
     t0 = time.time()
     for ci, cond in enumerate(("A", "B", "C", "D")):
         for fold in range(1, 6):
             for seed in (0, 1, 2):
                 torch.manual_seed(1000 * seed + 10 * fold + ci)
                 model = adapter.EmbeddingDistMult(DummyModel(num_entities=47031, num_relations=46))
-                run_eval.evaluate_model(model, "dummy", SPLITS, fold, cond, seed, "test", tmp_path / "out")
-    t_eval = time.time() - t0
+                run_eval.evaluate_model(model, "dummy", SPLITS, fold, cond, seed, "test", out)
+    return out, time.time() - t0
+
+
+def test_end_to_end_dummy(dummy_out, tmp_path):
+    out, t_eval = dummy_out
     rep = tmp_path / "report.md"
     t1 = time.time()
-    r = subprocess.run([sys.executable, str(EVAL / "aggregate.py"), "--out-dir", str(tmp_path / "out"),
+    r = subprocess.run([sys.executable, str(EVAL / "aggregate.py"), "--out-dir", str(out),
                         "--model", "dummy", "--report", str(rep)], capture_output=True, text=True)
     t_agg = time.time() - t1
     assert r.returncode == 0, r.stderr[-2000:]
     md = rep.read_text(encoding="utf-8")
     js = json.loads(rep.with_suffix(".json").read_text(encoding="utf-8"))
     assert js["settings"]["E1"]["n_pairs"] == 751 and js["settings"]["E3"]["n_pairs"] == 755
-    print(f"\n[끝까지 점검] evaluate_model 60회 {t_eval:.1f}s, CLI 집계 {t_agg:.1f}s\n" + "\n".join(md.splitlines()[:24]))
+    print(f"\n[끝까지 점검] evaluate_model 60회 {t_eval:.1f}s, CLI 집계 {t_agg:.1f}s\n" + "\n".join(md.splitlines()[:26]))
+
+
+# 7단계: 판정 규칙 ---------------------------------------------------------------
+def test_verdict_random_model_not_h1(dummy_out):
+    out, _t = dummy_out
+    s = ag.summarize_model(out, "dummy", splits_dir=SPLITS)
+    e1 = s["settings"]["E1"]
+    for k in ("dU", "dT", "I"):
+        print(f"\n[무작위 판정] {k}: 점추정 {e1['contrasts_micro'][k]:.4f}, "
+              f"질병 구간 [{e1['bootstrap_micro']['intervals'][k]['lo']:.4f}, "
+              f"{e1['bootstrap_micro']['intervals'][k]['hi']:.4f}], "
+              f"2단계 구간 [{e1['two_stage_bootstrap_micro']['intervals'][k]['lo']:.4f}, "
+              f"{e1['two_stage_bootstrap_micro']['intervals'][k]['hi']:.4f}], "
+              f"seed별 {[round(v, 4) for v in e1['seed_variation_micro']['stats'][k]['values'].values()]}, "
+              f"판정 {e1['verdicts'][k]}")
+    assert e1["verdicts"]["I"] != "H1 지지"
+
+
+def test_verdict_constant_is_h1(tmp_path):
+    s = summarize(make_fake(tmp_path, _const))
+    for st in ("E1", "E2", "E3"):
+        assert s["settings"][st]["verdicts"] == {"I": "H1 지지", "dU": "양의 효과", "dT": "양의 효과"}
+
+
+def test_verdict_mixed_seed_signs(tmp_path):
+    # I_s = 0.05, 0.05, −0.01 → seed 평균 rr이 쌍마다 상수라 질병 구간은 [0.03, 0.03]로 0을 피하지만 불확정
+    per_seed = {"A": (0.2, 0.2, 0.2), "B": (0.3, 0.3, 0.24), "C": (0.25, 0.25, 0.25), "D": (0.3, 0.3, 0.3)}
+    s = summarize(make_fake(tmp_path, lambda cond, seed, *a: per_seed[cond][seed]))
+    e1 = s["settings"]["E1"]
+    assert e1["bootstrap_micro"]["intervals"]["I"]["lo"] == pytest.approx(0.03, abs=1e-12)
+    assert e1["verdicts"]["I"] == "불확정"
+    assert e1["verdicts"]["dU"] == "양의 효과"  # ΔU_s = 0.1, 0.1, 0.04 모두 > 0
+    # 반대 방향
+    s = summarize(make_fake(tmp_path / "neg", lambda cond, seed, *a: {"A": .3, "B": .2, "C": .25, "D": .27}[cond]))
+    assert s["settings"]["E1"]["verdicts"] == {"I": "반대 방향", "dU": "반대 방향", "dT": "양의 효과"}
+
+
+def test_two_stage_wider_with_seed_variation(tmp_path):
+    rng = np.random.default_rng(3)
+    base = {}
+    offset = {"A": (0.0, 0.03, -0.02), "B": (0.05, -0.04, 0.02), "C": (0.0, 0.01, 0.0), "D": (0.02, -0.03, 0.04)}
+
+    def rr_fn(cond, seed, fold, st, d, c):
+        key = (cond, "E1" if st == "E1" else "E23", d, c)
+        if key not in base:
+            base[key] = rng.uniform(0.1, 0.8)
+        return base[key] + offset[cond][seed]
+    s = summarize(make_fake(tmp_path, rr_fn), n_boot=4000)
+    for st in ("E1", "E3"):
+        e = s["settings"][st]
+        for k in ("dU", "dT", "I"):
+            w1 = e["bootstrap_micro"]["intervals"][k]["hi"] - e["bootstrap_micro"]["intervals"][k]["lo"]
+            w2 = e["two_stage_bootstrap_micro"]["intervals"][k]["hi"] - e["two_stage_bootstrap_micro"]["intervals"][k]["lo"]
+            if (st, k) == ("E1", "I"):
+                print(f"\n[2단계 폭] I: 질병 단독 {w1:.4f}, 2단계 {w2:.4f}")
+            assert w2 >= w1
+
+
+def test_two_stage_vectorized_equals_loop():
+    rng = np.random.default_rng(9)
+    pairs = [(d, 100 + j) for j, d in enumerate([10, 10, 11, 12, 12, 12, 13])]
+    seeds = (0, 1, 2)
+    rr_by_seed = {c: {s: rng.uniform(0, 1, len(pairs)) for s in seeds} for c in ("A", "B")}
+    oof = {"pairs": pairs, "rr_by_seed": rr_by_seed,
+           "rr": {c: np.mean(np.stack(list(v.values())), axis=0) for c, v in rr_by_seed.items()}}
+    boot = ag.two_stage_bootstrap(oof, n_boot=300, seed=4)
+    w, cnt = ag.two_stage_draws(3, 4, 300, seed=4)
+    diseases = [10, 11, 12, 13]
+    for b in range(300):
+        vals = {}
+        for c in ("A", "B"):
+            rr_b = sum(w[b, i] * rr_by_seed[c][s] for i, s in enumerate(seeds)) / 3  # 뽑힌 seed 가중 평균
+            vals[c] = np.mean([rr_b[j] for i, d in enumerate(diseases) for _ in range(cnt[b, i])
+                               for j, p in enumerate(pairs) if p[0] == d])
+        assert boot["_samples"]["dU"][b] == pytest.approx(vals["B"] - vals["A"], abs=1e-12)
+    # seed 뽑기·질병 뽑기 모두 한 번에 하나씩 뽑은 것과 같은 순서의 난수 (rng 하나, seed 먼저)
+    r = np.random.default_rng(4)
+    np.testing.assert_array_equal(np.stack([r.multinomial(3, [1 / 3] * 3) for _ in range(300)]), w)
+
+
+# 7단계: 예비 집계 ---------------------------------------------------------------
+def test_preliminary(tmp_path):
+    out = make_fake(tmp_path, _const, conditions=("A", "B"), folds=(1, 2))
+    with pytest.raises(ag.AggregateError, match="조건이 없다"):
+        summarize(out)
+    s = summarize(out, preliminary=True)
+    assert s["preliminary"] and s["folds"] == [1, 2] and s["conditions"] == ["A", "B"]
+    e1 = s["settings"]["E1"]
+    assert set(e1["contrasts_micro"]) == {"dU"} and e1["verdicts"] == {"dU": "예비"}
+    assert e1["n_pairs"] == 151 + 149 and s["settings"]["E3"]["n_pairs"] == 302
+    assert s["e2_minus_e3"]["q"] == 2
+    ag.write_report(s, tmp_path / "p.md", tmp_path / "p.json")
+    md = (tmp_path / "p.md").read_text(encoding="utf-8")
+    assert md.splitlines()[2] == "**예비 결과: 조건 A, B, fold 1, 2. 최종 판정에 쓰지 않는다**"
+    assert "| 예비 |" in md
+
+    # fold 일부여도 조건·seed마다 fold 집합은 같아야 한다
+    make_fake(tmp_path, _const, conditions=("C",), folds=(1,))
+    with pytest.raises(ag.AggregateError, match="fold 집합이 다르다"):
+        summarize(out, preliminary=True)
+
+
+def test_full_requires_all_folds_without_flag(tmp_path):
+    out = make_fake(tmp_path, _const, folds=(1, 2, 3, 4))
+    with pytest.raises(ag.AggregateError, match=r"fold \[5\]가 없다"):
+        summarize(out)
+    assert summarize(out, preliminary=True)["settings"]["E1"]["verdicts"]["I"] == "예비"
+
+
+def test_cli_error_message(tmp_path):
+    out = make_fake(tmp_path, _const, conditions=("A", "B"), folds=(1,))
+    r = subprocess.run([sys.executable, str(EVAL / "aggregate.py"), "--out-dir", str(out), "--model", MODEL,
+                        "--report", str(tmp_path / "r.md"), "--n-boot", "200"], capture_output=True, text=True)
+    assert r.returncode == 2 and "[집계 오류] 조건이 없다" in r.stderr and "Traceback" not in r.stderr
+    r = subprocess.run([sys.executable, str(EVAL / "aggregate.py"), "--out-dir", str(out), "--model", MODEL,
+                        "--report", str(tmp_path / "r.md"), "--n-boot", "200", "--preliminary"],
+                       capture_output=True, text=True)
+    assert r.returncode == 0 and (tmp_path / "r.md").exists()

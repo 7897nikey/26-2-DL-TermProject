@@ -9,10 +9,8 @@ kge가 없으면(hetkg 환경) 이 파일만 skip.
 """
 import os
 import shutil
-import subprocess
 import sys
 import tempfile
-import warnings
 from pathlib import Path
 
 import numpy as np

@@ -39,8 +39,12 @@ class AggregateError(ValueError):
 
 
 # (a) 결과 모으기 ------------------------------------------------------------------
-def load_runs(out_dir, model, split="test"):
-    """{조건: {(fold, seed): {"records", "meta", "path"}}}, 경고 목록. 일관성이 어긋나면 AggregateError."""
+def load_runs(out_dir, model, split="test", preliminary=False):
+    """{조건: {(fold, seed): {"records", "meta", "path"}}}, 경고 목록. 일관성이 어긋나면 AggregateError.
+
+    preliminary=True면 조건 일부·fold 일부만 있어도 된다. 단 모든 (조건, seed)의 fold 집합은 같아야 한다
+    (쌍 집합을 맞추려면). manifest·direction·zero_isolated·seed 집합 검사는 그대로 한다.
+    """
     root = Path(out_dir) / model
     if not root.is_dir():
         raise AggregateError(f"결과 폴더가 없다: {root}")
@@ -65,9 +69,12 @@ def load_runs(out_dir, model, split="test"):
                 raise AggregateError(f"{path}: 기록 줄의 model/condition/fold/seed/split이 파일과 다르다")
             runs.setdefault(cond, {})[(fold, seed)] = {"records": recs, "meta": meta, "path": str(path)}
 
+    if not runs:
+        raise AggregateError(f"{root}에 {split} 결과가 없다")
     missing = [c for c in MAIN_CONDITIONS if c not in runs]
-    if missing:
-        raise AggregateError(f"조건이 없다: {missing} (ΔU, ΔT, I에 A·B·C·D가 모두 필요)")
+    if missing and not preliminary:
+        raise AggregateError(f"조건이 없다: {missing} (ΔU, ΔT, I에 A·B·C·D가 모두 필요; 일부만으로 보려면 "
+                             "--preliminary)")
 
     all_meta = [(c, k, r["meta"]) for c, d in runs.items() for k, r in d.items()]
     for key, label in (("manifest_sha256", "splits manifest sha256"),):
@@ -83,20 +90,27 @@ def load_runs(out_dir, model, split="test"):
         if len(vals) > 1:
             raise AggregateError(f"adapter {key}가 실행마다 다르다: {_short_groups(vals)}")
 
-    seeds_of = {}
+    seeds_of, fold_sets = {}, defaultdict(list)
     for c, d in runs.items():
         by_seed = defaultdict(set)
         for fold, seed in d:
             by_seed[seed].add(fold)
         for seed, folds in by_seed.items():
-            if folds != set(FOLDS):
-                raise AggregateError(f"조건 {c} seed {seed}: fold {sorted(set(FOLDS) - folds)}가 없다"
-                                     f"{' (모르는 fold ' + str(sorted(folds - set(FOLDS))) + ')' if folds - set(FOLDS) else ''}")
+            unknown = sorted(folds - set(FOLDS))
+            if unknown:
+                raise AggregateError(f"조건 {c} seed {seed}: 모르는 fold {unknown}")
+            if folds != set(FOLDS) and not preliminary:
+                raise AggregateError(f"조건 {c} seed {seed}: fold {sorted(set(FOLDS) - folds)}가 없다 "
+                                     "(일부만으로 보려면 --preliminary)")
+            fold_sets[tuple(sorted(folds))].append(f"{c}/seed{seed}")
         seeds_of[c] = sorted(by_seed)
-    ref = seeds_of["A"]
+    if len(fold_sets) > 1:
+        raise AggregateError(f"조건·seed마다 fold 집합이 다르다: {_short_groups(fold_sets)}")
+    ref_cond = "A" if "A" in seeds_of else sorted(seeds_of)[0]
+    ref = seeds_of[ref_cond]
     for c, s in seeds_of.items():
         if s != ref:
-            raise AggregateError(f"조건마다 seed 집합이 다르다: A {ref} vs {c} {s}")
+            raise AggregateError(f"조건마다 seed 집합이 다르다: {ref_cond} {ref} vs {c} {s}")
 
     warnings = []
     commits = defaultdict(list)
@@ -203,39 +217,39 @@ def point_metrics(oof):
 
 
 def contrasts(values):
-    """{조건: 값} → ΔU, ΔT, I (+ A′ 분해)."""
-    out = {"dU": values["B"] - values["A"], "dT": values["D"] - values["C"]}
-    out["I"] = out["dU"] - out["dT"]
-    if AUX_CONDITION in values:
+    """{조건: 값} → 계산할 수 있는 대비만: ΔU(A·B), ΔT(C·D), I(넷 다), A′ − A·B − A′(A′와 A·B)."""
+    out = {}
+    if "A" in values and "B" in values:
+        out["dU"] = values["B"] - values["A"]
+    if "C" in values and "D" in values:
+        out["dT"] = values["D"] - values["C"]
+    if "dU" in out and "dT" in out:
+        out["I"] = out["dU"] - out["dT"]
+    if AUX_CONDITION in values and "A" in values and "B" in values:
         out["Aprime_minus_A"] = values[AUX_CONDITION] - values["A"]
         out["B_minus_Aprime"] = values["B"] - values[AUX_CONDITION]
     return out
 
 
-def _contrast_arrays(m):
-    """m: {조건: 배열} → {이름: 배열} (bootstrap 값용)."""
-    return contrasts(m)
-
-
 # (d) 질병 단위 bootstrap ----------------------------------------------------------------
-def disease_sums(oof):
-    """질병별 rr 합 S [D x 조건]과 쌍 수 n [D]. 조건 순서는 반환한 conds."""
+def disease_sums(oof, rr=None):
+    """질병별 rr 합 S [D x 조건]과 쌍 수 n [D]. rr: {조건: [쌍]} (기본: seed 평균 rr). 조건 순서는 conds."""
+    rr = oof["rr"] if rr is None else rr
     diseases = sorted({d for d, _c in oof["pairs"]})
-    idx = {d: i for i, d in enumerate(diseases)}
-    conds = list(oof["rr"])
+    pos = {d: i for i, d in enumerate(diseases)}
+    idx = np.array([pos[d] for d, _c in oof["pairs"]], dtype=np.int64)
+    conds = list(rr)
     S = np.zeros((len(diseases), len(conds)))
-    n = np.zeros(len(diseases))
-    for j, (d, _c) in enumerate(oof["pairs"]):
-        n[idx[d]] += 1
-        for k, c in enumerate(conds):
-            S[idx[d], k] += oof["rr"][c][j]
+    for k, c in enumerate(conds):
+        np.add.at(S[:, k], idx, rr[c])
+    n = np.bincount(idx, minlength=len(diseases)).astype(np.float64)
     return diseases, conds, S, n
 
 
-def bootstrap_counts(n_diseases, n_boot, seed=0):
-    """[n_boot x D] 질병별 뽑힌 횟수 (질병 D개 복원추출). 모든 조건에 같은 행렬을 쓴다."""
+def bootstrap_counts(n_items, n_boot, seed=0):
+    """[n_boot x n_items] 뽑힌 횟수 (n_items개 복원추출). 모든 조건에 같은 행렬을 쓴다."""
     rng = np.random.default_rng(seed)
-    return rng.multinomial(n_diseases, [1.0 / n_diseases] * n_diseases, size=n_boot)
+    return rng.multinomial(n_items, [1.0 / n_items] * n_items, size=n_boot)
 
 
 def bootstrap_mrr(counts, S, n):
@@ -247,82 +261,150 @@ def bootstrap_mrr(counts, S, n):
     counts = np.asarray(counts, dtype=np.float64)
     with np.errstate(all="ignore"):
         out = (counts @ S) / (counts @ n)[:, None]
-    if not np.all(np.isfinite(out)):
-        raise FloatingPointError("bootstrap MRR에 NaN/inf가 있다")
+    _check_finite(out)
     return out
 
 
-def bootstrap(oof, n_boot=10000, seed=0, level=0.95):
-    diseases, conds, S, n = disease_sums(oof)
-    counts = bootstrap_counts(len(diseases), n_boot, seed)
-    mrr = bootstrap_mrr(counts, S, n)
-    by_cond = {c: mrr[:, k] for k, c in enumerate(conds)}
+def _check_finite(x):
+    if not np.all(np.isfinite(x)):
+        raise FloatingPointError("bootstrap MRR에 NaN/inf가 있다")
+
+
+def _intervals(samples, level):
     lo, hi = 100 * (1 - level) / 2, 100 * (1 + level) / 2
-    out = {}
-    for name, vals in _contrast_arrays(by_cond).items():
-        out[name] = {"lo": float(np.percentile(vals, lo)), "hi": float(np.percentile(vals, hi)),
-                     "mean": float(vals.mean()), "sd": float(vals.std(ddof=1)) if n_boot > 1 else float("nan")}
-    return {"n_diseases": len(diseases), "n_boot": n_boot, "seed": seed, "level": level, "intervals": out,
-            "_samples": _contrast_arrays(by_cond)}
+    return {name: {"lo": float(np.percentile(v, lo)), "hi": float(np.percentile(v, hi)), "mean": float(v.mean()),
+                   "sd": float(v.std(ddof=1)) if len(v) > 1 else float("nan")} for name, v in samples.items()}
+
+
+def bootstrap(oof, n_boot=10000, seed=0, level=0.95):
+    """질병 단위 bootstrap (seed 평균 rr 고정). 판정에 쓰는 구간."""
+    diseases, conds, S, n = disease_sums(oof)
+    mrr = bootstrap_mrr(bootstrap_counts(len(diseases), n_boot, seed), S, n)
+    samples = contrasts({c: mrr[:, k] for k, c in enumerate(conds)})
+    return {"n_diseases": len(diseases), "n_boot": n_boot, "seed": seed, "level": level,
+            "intervals": _intervals(samples, level), "_samples": samples}
+
+
+def two_stage_draws(n_seeds, n_diseases, n_boot, seed=0):
+    """2단계 bootstrap 표본: seed 뽑힌 횟수 [B x n_seeds], 질병 뽑힌 횟수 [B x D]. 한 rng에서 차례로 뽑는다."""
+    rng = np.random.default_rng(seed)
+    w = rng.multinomial(n_seeds, [1.0 / n_seeds] * n_seeds, size=n_boot)
+    c = rng.multinomial(n_diseases, [1.0 / n_diseases] * n_diseases, size=n_boot)
+    return w, c
+
+
+def two_stage_mrr(w, c, S_seed, n):
+    """[B x 조건] micro MRR. S_seed [n_seeds x D x 조건] = seed별 질병 rr 합.
+    반복 b: 쌍별 rr = Σ_s w[b,s]·rr_s / n_seeds (뽑힌 seed 가중 평균), MRR = Σ_d c[b,d]·(그 질병 rr 합) / Σ_d c[b,d]·n_d."""
+    w = np.asarray(w, dtype=np.float64) / S_seed.shape[0]
+    c = np.asarray(c, dtype=np.float64)
+    with np.errstate(all="ignore"):
+        num = np.einsum("bs,bd,sdk->bk", w, c, S_seed, optimize=True)
+        out = num / (c @ n)[:, None]
+    _check_finite(out)
+    return out
+
+
+def two_stage_bootstrap(oof, n_boot=10000, seed=0, level=0.95):
+    """seed·질병 2단계 bootstrap (보조, 학습 변동 근사). 모든 조건에 같은 seed·질병 표본."""
+    seeds = list(next(iter(oof["rr_by_seed"].values())))
+    conds = list(oof["rr_by_seed"])
+    per_seed = []
+    for s in seeds:
+        diseases, cs, S, n = disease_sums(oof, {c: oof["rr_by_seed"][c][s] for c in conds})
+        per_seed.append(S)
+    S_seed = np.stack(per_seed)  # [n_seeds x D x 조건]
+    w, c = two_stage_draws(len(seeds), len(diseases), n_boot, seed)
+    mrr = two_stage_mrr(w, c, S_seed, n)
+    samples = contrasts({cd: mrr[:, k] for k, cd in enumerate(cs)})
+    return {"n_seeds": len(seeds), "n_diseases": len(diseases), "n_boot": n_boot, "seed": seed, "level": level,
+            "label": f"seed·질병 2단계 bootstrap (학습 변동 근사, seed {len(seeds)}개라 거친 구간)",
+            "intervals": _intervals(samples, level), "_samples": samples}
 
 
 # (e) 학습 변동 ---------------------------------------------------------------------
 def seed_variation(oof):
     seeds = list(next(iter(oof["rr_by_seed"].values())))
-    per_seed = {}
-    for s in seeds:
-        micro = {c: float(oof["rr_by_seed"][c][s].mean()) for c in oof["rr_by_seed"]}
-        per_seed[s] = contrasts(micro)
-    names = list(next(iter(per_seed.values())))
+    per_seed = {s: contrasts({c: float(oof["rr_by_seed"][c][s].mean()) for c in oof["rr_by_seed"]})
+                for s in seeds}
     stats = {}
-    for name in names:
+    for name in per_seed[seeds[0]]:
         v = np.array([per_seed[s][name] for s in seeds])
         stats[name] = {"mean": float(v.mean()), "sd": float(v.std(ddof=1)) if len(v) > 1 else float("nan"),
                        "values": {str(s): float(per_seed[s][name]) for s in seeds}}
     return {"seeds": seeds, "stats": stats}
 
 
+# 판정 -------------------------------------------------------------------------
+VERDICT_TARGETS = ("I", "dU", "dT")
+RULE_TEXT = ("판정 규칙: 질병 bootstrap 95% 구간의 하한 > 0 이고 seed별 값이 모두 > 0 이면 \"H1 지지\"(I) / "
+             "\"양의 효과\"(ΔU, ΔT), 상한 < 0 이고 seed별 값이 모두 < 0 이면 \"반대 방향\", 그 외는 \"불확정\". "
+             "질병 bootstrap은 학습 변동을 반영하지 않으므로 seed 일관성을 함께 요구한다. "
+             "seed·질병 2단계 bootstrap 구간은 함께 표시만 하고 판정에 쓰지 않는다.")
+
+
+def verdict(name, interval, seed_values):
+    """name ∈ {I, dU, dT}. interval: 질병 bootstrap {lo, hi}, seed_values: seed별 값 목록."""
+    if interval["lo"] > 0 and all(v > 0 for v in seed_values):
+        return "H1 지지" if name == "I" else "양의 효과"
+    if interval["hi"] < 0 and all(v < 0 for v in seed_values):
+        return "반대 방향"
+    return "불확정"
+
+
 # (f) 요약·보고서 -------------------------------------------------------------------
 def summarize_model(out_dir, model, settings=SETTINGS, split="test", splits_dir=DEFAULT_SPLITS,
-                    n_boot=10000, boot_seed=0):
-    runs, warnings = load_runs(out_dir, model, split)
-    sha = next(iter(next(iter(runs.values())).values()))["meta"]["manifest_sha256"]
+                    n_boot=10000, boot_seed=0, preliminary=False):
+    runs, warnings = load_runs(out_dir, model, split, preliminary=preliminary)
+    first = next(iter(next(iter(runs.values())).values()))["meta"]
+    sha = first["manifest_sha256"]
     manifest = _manifest(splits_dir, sha)
-    n_test = sum(f[split] for f in manifest["folds"].values())
-    q = sum(f[f"excluded_{split}"] for f in manifest["folds"].values())
+    folds = sorted({f for d in runs.values() for f, _s in d})
+    n_test = sum(manifest["folds"][f"fold{k}"][split] for k in folds)
+    q = sum(manifest["folds"][f"fold{k}"][f"excluded_{split}"] for k in folds)
     expected = {"E1": n_test - q, "E2": n_test - q, "E3": n_test}
     if "E2" in settings and "E3" in settings:
         check_e2_e3(runs)
 
-    any_meta = next(iter(runs["A"].values()))["meta"]
-    out = {"model": model, "split": split, "warnings": warnings,
-           "conditions": sorted(runs), "seeds": sorted({s for _f, s in runs["A"]}),
-           "manifest_sha256": sha, "direction": any_meta["adapter_info"]["direction"],
-           "zero_isolated": any_meta["adapter_info"]["zero_isolated"],
+    conds = [c for c in MAIN_CONDITIONS + (AUX_CONDITION,) if c in runs]
+    ref_cond = "A" if "A" in runs else conds[0]
+    out = {"model": model, "split": split, "warnings": warnings, "preliminary": preliminary,
+           "conditions": conds, "folds": folds, "seeds": sorted({s for _f, s in runs[ref_cond]}),
+           "manifest_sha256": sha, "direction": first["adapter_info"]["direction"],
+           "zero_isolated": first["adapter_info"]["zero_isolated"],
            "n_test_pairs": n_test, "q_outside_common": q, "settings": {},
-           "notes": {"bootstrap": BOOTSTRAP_NOTE, "interpretation": INTERPRETATION_NOTE}}
+           "notes": {"bootstrap": BOOTSTRAP_NOTE, "interpretation": INTERPRETATION_NOTE, "rule": RULE_TEXT}}
     for st in settings:
         oof = out_of_fold(runs, st, splits_dir, split)
         if len(oof["pairs"]) != expected[st]:
-            raise AggregateError(f"{st}: 합친 쌍 수 {len(oof['pairs'])} != 기대 {expected[st]} (manifest)")
+            raise AggregateError(f"{st}: 합친 쌍 수 {len(oof['pairs'])} != 기대 {expected[st]} (manifest, fold {folds})")
         pm = point_metrics(oof)
         micro = {c: v["mrr_micro"] for c, v in pm.items()}
-        macro = {c: v["mrr_macro"] for c, v in pm.items()}
         dm = contrasts(micro)
-        if AUX_CONDITION in micro:
+        if "Aprime_minus_A" in dm:
             total = dm["Aprime_minus_A"] + dm["B_minus_Aprime"]
-            assert abs(total - (micro["B"] - micro["A"])) <= 1e-12, (total, micro["B"] - micro["A"])
+            assert abs(total - dm["dU"]) <= 1e-12, (total, dm["dU"])
         boot = bootstrap(oof, n_boot=n_boot, seed=boot_seed)
         boot.pop("_samples")
+        boot2 = two_stage_bootstrap(oof, n_boot=n_boot, seed=boot_seed)
+        boot2.pop("_samples")
+        sv = seed_variation(oof)
+        verdicts = {}
+        for name in VERDICT_TARGETS:
+            if name in dm:
+                verdicts[name] = "예비" if preliminary else verdict(
+                    name, boot["intervals"][name], list(sv["stats"][name]["values"].values()))
         out["settings"][st] = {
             "n_pairs": len(oof["pairs"]), "evaluated_ratio": len(oof["pairs"]) / n_test,
-            "conditions": pm, "contrasts_micro": dm, "contrasts_macro": contrasts(macro),
-            "bootstrap_micro": boot, "seed_variation_micro": seed_variation(oof)}
+            "conditions": pm, "contrasts_micro": dm, "contrasts_macro": contrasts({c: v["mrr_macro"]
+                                                                                 for c, v in pm.items()}),
+            "bootstrap_micro": boot, "two_stage_bootstrap_micro": boot2, "seed_variation_micro": sv,
+            "verdicts": verdicts}
 
     if "E2" in out["settings"] and "E3" in out["settings"]:
         bound = q / n_test
         diffs = {}
-        for c in out["conditions"]:
+        for c in conds:
             diff = out["settings"]["E2"]["conditions"][c]["mrr_micro"] - \
                 out["settings"]["E3"]["conditions"][c]["mrr_micro"]
             assert abs(diff) <= bound + 1e-12, (c, diff, bound)
@@ -348,12 +430,16 @@ def write_report(summary, path_md, path_json):
         json.dump(run_eval._nan_to_none(summary), f, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)
         f.write("\n")
 
+    cond_txt = ", ".join(COND_LABELS[c] for c in summary["conditions"])
     L = [f"# 집계 보고서: {summary['model']} ({summary['split']})", ""]
+    if summary["preliminary"]:
+        L += [f"**예비 결과: 조건 {cond_txt}, fold {', '.join(map(str, summary['folds']))}. "
+              "최종 판정에 쓰지 않는다**", ""]
     L += ["## 경고", ""]
     L += [f"- {w}" for w in summary["warnings"]] or ["- 없음"]
-    L += ["", f"- 조건: {', '.join(COND_LABELS[c] for c in summary['conditions'])} / seed: {summary['seeds']} / "
+    L += ["", f"- 조건: {cond_txt} / fold: {summary['folds']} / seed: {summary['seeds']} / "
           f"점수 방향: {summary['direction']} / 고립 0 벡터: {summary['zero_isolated']}",
-          f"- splits manifest sha256: `{summary['manifest_sha256'][:16]}…`", ""]
+          f"- splits manifest sha256: `{summary['manifest_sha256'][:16]}…`", "", f"> {RULE_TEXT}", ""]
     for st, s in summary["settings"].items():
         L += [f"## {st} (평가 쌍 {s['n_pairs']}/{summary['n_test_pairs']} = {s['evaluated_ratio']:.1%})", ""]
         L += ["| 조건 | micro MRR (주) | macro MRR | hits@10 | mean rank |", "|---|---:|---:|---:|---:|"]
@@ -361,17 +447,19 @@ def write_report(summary, path_md, path_json):
             m = s["conditions"][c]
             L.append(f"| {COND_LABELS[c]} | {_f(m['mrr_micro'])} | {_f(m['mrr_macro'])} | {_f(m['hits@10'])} | "
                      f"{_f(m['mean_rank'], 1)} |")
-        b = s["bootstrap_micro"]
-        L += ["", f"질병 단위 bootstrap: 질병 {b['n_diseases']}개, {b['n_boot']}회, seed {b['seed']}, "
-              f"{b['level']:.0%} 백분위 구간. {BOOTSTRAP_NOTE}", ""]
-        L += ["| 대비 | micro (점추정) | 95% 구간 | macro (점추정) | seed별 micro | seed 평균 ± sd |",
-              "|---|---:|---|---:|---|---|"]
+        b, b2 = s["bootstrap_micro"], s["two_stage_bootstrap_micro"]
+        L += ["", f"- 질병 단위 bootstrap: 질병 {b['n_diseases']}개, {b['n_boot']}회, seed {b['seed']}, "
+              f"{b['level']:.0%} 백분위 구간. {BOOTSTRAP_NOTE}",
+              f"- {b2['label']}: 같은 {b2['n_boot']}회, 표시만 한다.", ""]
+        L += ["| 대비 | micro (점추정) | 질병 95% 구간 | 2단계 95% 구간 | macro (점추정) | seed별 micro | "
+              "seed 평균 ± sd | 판정 |", "|---|---:|---|---|---:|---|---|---|"]
         sv = s["seed_variation_micro"]["stats"]
         for k, v in s["contrasts_micro"].items():
-            iv = b["intervals"][k]
+            iv, iv2 = b["intervals"][k], b2["intervals"][k]
             seeds = ", ".join(_f(x) for x in sv[k]["values"].values())
             L.append(f"| {CONTRAST_LABELS[k]} | {_f(v)} | [{_f(iv['lo'])}, {_f(iv['hi'])}] | "
-                     f"{_f(s['contrasts_macro'][k])} | {seeds} | {_f(sv[k]['mean'])} ± {_f(sv[k]['sd'])} |")
+                     f"[{_f(iv2['lo'])}, {_f(iv2['hi'])}] | {_f(s['contrasts_macro'][k])} | {seeds} | "
+                     f"{_f(sv[k]['mean'])} ± {_f(sv[k]['sd'])} | {s['verdicts'].get(k, '—')} |")
         L.append("")
     if "e2_minus_e3" in summary:
         e = summary["e2_minus_e3"]
@@ -380,12 +468,14 @@ def write_report(summary, path_md, path_json):
               "| 조건 | E2 − E3 micro |", "|---|---:|"]
         L += [f"| {COND_LABELS[c]} | {_f(d, 5)} |" for c, d in e["diff_micro"].items()]
         L.append("")
-    L += ["## 해석 주의", "", f"- {INTERPRETATION_NOTE}", f"- {BOOTSTRAP_NOTE}", ""]
+    L += ["## 해석 주의", "", f"- {INTERPRETATION_NOTE}", f"- {BOOTSTRAP_NOTE}",
+          "- E2·E3는 조건별 고립 개체를 0 벡터로 대체하는 평가 정책 아래의 성능이며, 고립 개체에 대한 학습된 예측 성능으로 "
+          "해석하지 않는다 (계획서 7절).", ""]
     path_md.write_text("\n".join(L), encoding="utf-8")
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(description="조건별 결과 집계 보고서 (ΔU, ΔT, I, bootstrap)")
+    ap = argparse.ArgumentParser(description="조건별 결과 집계 보고서 (ΔU, ΔT, I, bootstrap, 판정)")
     ap.add_argument("--out-dir", required=True)
     ap.add_argument("--model", required=True)
     ap.add_argument("--report", required=True, help="markdown 경로 (JSON은 같은 이름 .json)")
@@ -394,15 +484,22 @@ def main(argv=None):
     ap.add_argument("--splits-dir", default=str(DEFAULT_SPLITS))
     ap.add_argument("--n-boot", type=int, default=10000)
     ap.add_argument("--boot-seed", type=int, default=0)
+    ap.add_argument("--preliminary", action="store_true",
+                    help="조건·fold 일부만으로 예비 집계 (판정은 '예비', 최종 판정에 쓰지 않는다)")
     args = ap.parse_args(argv)
-    summary = summarize_model(args.out_dir, args.model, split=args.split, splits_dir=args.splits_dir,
-                              n_boot=args.n_boot, boot_seed=args.boot_seed)
+    try:
+        summary = summarize_model(args.out_dir, args.model, split=args.split, splits_dir=args.splits_dir,
+                                  n_boot=args.n_boot, boot_seed=args.boot_seed, preliminary=args.preliminary)
+    except AggregateError as e:
+        print(f"[집계 오류] {e}", file=sys.stderr)
+        return 2
     js = args.json or str(Path(args.report).with_suffix(".json"))
     write_report(summary, args.report, js)
     print(f"보고서: {args.report} / {js}")
     for w in summary["warnings"]:
         print("경고:", w)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

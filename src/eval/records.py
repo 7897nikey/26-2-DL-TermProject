@@ -13,7 +13,7 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from ranking import read_tsv, read_pairs, read_ids, load_task  # noqa: E402,F401  (재사용, 복사 금지)
+from ranking import read_tsv  # noqa: E402  (ranking.py의 읽기 함수 재사용, 복사 금지)
 
 FIELDS = ("model", "condition", "fold", "seed", "split", "setting", "disease_id", "drug_id",
           "rank", "rr", "n_rivals", "n_higher", "n_ties")
