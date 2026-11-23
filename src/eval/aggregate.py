@@ -10,6 +10,7 @@ Python 3.9 호환.
 import argparse
 import hashlib
 import json
+import math
 import re
 import sys
 from collections import defaultdict
@@ -58,8 +59,13 @@ def load_runs(out_dir, model, split="test", preliminary=False):
             if not m:
                 raise AggregateError(f"파일 이름 형식이 다르다: {path}")
             fold, seed = int(m.group(1)), int(m.group(2))
-            meta = run_eval.read_meta(path.with_suffix(".meta.json"))
-            recs = records.read_records(path)
+            meta_path = path.with_suffix(".meta.json")
+            try:
+                meta = run_eval.read_meta(meta_path)
+                recs = records.read_records(path)
+            except (OSError, ValueError, KeyError) as e:  # meta 없음, json 오류, 헤더·형식 오류
+                raise AggregateError(f"{path}: 결과 파일을 읽을 수 없다 ({type(e).__name__}: {e}). "
+                                     "평가가 중간에 끊긴 실행이면 다시 평가하라")
             want = {"model_name": model, "condition": cond, "fold": fold, "seed": seed, "split": split}
             got = {k: meta.get(k) for k in want}
             if got != want:
@@ -86,9 +92,10 @@ def load_runs(out_dir, model, split="test", preliminary=False):
     for key in ("direction", "zero_isolated"):
         vals = defaultdict(list)
         for c, k, m in all_meta:
-            vals[m["adapter_info"].get(key)].append(f"{c}/fold{k[0]}_seed{k[1]}")
+            vals[(m.get("adapter_info") or {}).get(key)].append(f"{c}/fold{k[0]}_seed{k[1]}")
         if len(vals) > 1:
             raise AggregateError(f"adapter {key}가 실행마다 다르다: {_short_groups(vals)}")
+    sampling_warning = _check_sampling_signatures(all_meta)
 
     seeds_of, fold_sets = {}, defaultdict(list)
     for c, d in runs.items():
@@ -123,9 +130,44 @@ def load_runs(out_dir, model, split="test", preliminary=False):
         warnings.append(f"커밋 안 된 코드 변경(git_dirty=true)으로 만든 실행 {len(dirty)}개: {_short_list(dirty)}")
     unverified = sorted(f"{c}/fold{k[0]}_seed{k[1]}" for c, k, m in all_meta if m.get("sampling_verified") is False)
     if unverified:
-        warnings.append(f"음성 샘플링을 대조하지 못한 실행(sampling_verified=false) {len(unverified)}개: "
+        warnings.append(f"음성 샘플링을 대조하지 못했거나 계획서와 다른 실행(sampling_verified=false) {len(unverified)}개: "
                         f"{_short_list(unverified)}")
+    nonplan = sorted(f"{c}/fold{k[0]}_seed{k[1]}" for c, k, m in all_meta
+                     if (m.get("sampling_check") or {}).get("nonplan_sampling"))
+    if nonplan:
+        warnings.append(f"계획서와 다른 음성 샘플링(user.allow_nonplan_sampling)으로 학습한 실행 {len(nonplan)}개: "
+                        f"{_short_list(nonplan)}")
+    id_unverified = sorted(f"{c}/fold{k[0]}_seed{k[1]}" for c, k, m in all_meta if m.get("id_map_verified") is False)
+    if id_unverified:
+        warnings.append(f"LibKGE 번호표를 학습 때와 대조하지 못한 실행(id_map_verified=false) {len(id_unverified)}개: "
+                        f"{_short_list(id_unverified)}")
+    if sampling_warning:
+        warnings.append(sampling_warning)
     return runs, warnings
+
+
+SIGNATURE_KEY = "sampling_signature"
+
+
+def _check_sampling_signatures(all_meta):
+    """조건 간 음성 샘플링 설정(train_type, 역관계 방식, num_samples, filtering)이 같은지.
+
+    음성 후보 집합(풀)은 조건마다 원래 다르므로 비교하지 않는다. 일부 실행에만 기록이 있거나 기록이 다르면
+    AggregateError. 모든 실행에 기록이 없으면(팀 PyTorch 학습 등) 경고 문자열을 돌려준다.
+    """
+    sigs = defaultdict(list)
+    for c, k, m in all_meta:
+        sig = m.get(SIGNATURE_KEY)
+        sigs[None if sig is None else json.dumps(sig, sort_keys=True)].append(f"{c}/fold{k[0]}_seed{k[1]}")
+    if None in sigs and len(sigs) > 1:
+        raise AggregateError(f"음성 샘플링 설정({SIGNATURE_KEY}) 기록이 일부 실행에만 있다: {_short_groups(sigs)}")
+    if len(sigs) > 1:
+        raise AggregateError(f"조건·실행마다 음성 샘플링 설정(역관계 방식, num_samples, filtering)이 다르다: "
+                             f"{_short_groups(sigs)}")
+    if None in sigs:
+        return (f"음성 샘플링 설정({SIGNATURE_KEY}) 기록이 없어 조건 간에 같은지 대조하지 못했다 "
+                f"({len(sigs[None])}개 실행). 팀 PyTorch 학습이면 evaluate_model(extra_meta=...)로 남긴다")
+    return None
 
 
 def _short_list(items, n=6):
@@ -343,6 +385,11 @@ RULE_TEXT = ("판정 규칙: seed·질병 2단계 bootstrap 95% 구간의 하한
              "판정에 쓰지 않는다.")
 
 
+SENSITIVITY_TEXT = ("민감도 분석: 위 판정에 seed별 대비 값의 t 구간(자유도 = seed 수 − 1, 95%)도 같은 방향으로 0을 피해야 "
+                    "한다는 조건을 더한 판정. 주 판정이 그대로 나오면 \"유지\", 아니면 \"불확정\". seed마다 모든 질병이 함께 "
+                    "움직이는 학습 변동(seed 3개로는 bootstrap이 과소추정)에 대한 점검이다.")
+
+
 def verdict(name, interval, seed_values):
     """name ∈ {I, dU, dT}. interval: seed·질병 2단계 bootstrap {lo, hi}, seed_values: seed별 값 목록."""
     if interval["lo"] > 0 and all(v > 0 for v in seed_values):
@@ -350,6 +397,70 @@ def verdict(name, interval, seed_values):
     if interval["hi"] < 0 and all(v < 0 for v in seed_values):
         return "반대 방향"
     return "불확정"
+
+
+def _t_cdf(x, df):
+    """Student t 누적분포 (x >= 0). 정칙화 불완전 베타를 연분수로 계산 (scipy 없이)."""
+    z = df / (df + x * x)
+    a, b = df / 2.0, 0.5
+    # I_z(a, b) — Numerical Recipes betacf
+    lbeta = math.lgamma(a + b) - math.lgamma(a) - math.lgamma(b) + a * math.log(z) + b * math.log1p(-z)
+    qab, qap, qam = a + b, a + 1.0, a - 1.0
+    c, d = 1.0, 1.0 - qab * z / qap
+    d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
+    h = d
+    for m in range(1, 1000):
+        m2 = 2 * m
+        for aa in (m * (b - m) * z / ((qam + m2) * (a + m2)), -(a + m) * (qab + m) * z / ((a + m2) * (qap + m2))):
+            d = 1.0 + aa * d
+            d = 1.0 / (d if abs(d) > 1e-300 else 1e-300)
+            c = 1.0 + aa / c
+            c = c if abs(c) > 1e-300 else 1e-300
+            h *= d * c
+        if abs(d * c - 1.0) < 1e-15:
+            break
+    ibeta = math.exp(lbeta) * h / a
+    return 1.0 - 0.5 * ibeta
+
+
+def t_quantile(p, df):
+    """Student t 분위수 (0.5 <= p < 1), 이분법."""
+    if not (0.5 <= p < 1) or df < 1:
+        raise ValueError(f"t_quantile: p={p}, df={df}")
+    lo, hi = 0.0, 1.0
+    while _t_cdf(hi, df) < p:
+        hi *= 2
+    for _ in range(200):
+        mid = (lo + hi) / 2
+        if _t_cdf(mid, df) < p:
+            lo = mid
+        else:
+            hi = mid
+    return (lo + hi) / 2
+
+
+def seed_t_interval(seed_values, level=0.95):
+    """seed별 대비 값의 t 구간 {lo, hi, df}. seed가 1개면 구간이 없다(lo=-inf, hi=inf)."""
+    v = np.asarray(seed_values, dtype=np.float64)
+    if len(v) < 2:
+        return {"lo": float("-inf"), "hi": float("inf"), "df": 0}
+    q = t_quantile((1 + level) / 2, len(v) - 1)
+    half = q * v.std(ddof=1) / math.sqrt(len(v))
+    return {"lo": float(v.mean() - half), "hi": float(v.mean() + half), "df": len(v) - 1}
+
+
+def sensitivity(name, interval, seed_values, level=0.95):
+    """민감도 분석 판정: 주 판정 + seed t 구간 조건. 반환 {"verdict", "label"(유지/불확정), "t_interval"}."""
+    main = verdict(name, interval, seed_values)
+    t = seed_t_interval(seed_values, level)
+    if main == "반대 방향":
+        sens = main if t["hi"] < 0 else "불확정"
+    elif main != "불확정":
+        sens = main if t["lo"] > 0 else "불확정"
+    else:
+        sens = "불확정"
+    label = "유지" if main != "불확정" and sens == main else "불확정"
+    return {"verdict": sens, "label": label, "t_interval": t}
 
 
 # (f) 요약·보고서 -------------------------------------------------------------------
@@ -373,7 +484,8 @@ def summarize_model(out_dir, model, settings=SETTINGS, split="test", splits_dir=
            "manifest_sha256": sha, "direction": first["adapter_info"]["direction"],
            "zero_isolated": first["adapter_info"]["zero_isolated"],
            "n_test_pairs": n_test, "q_outside_common": q, "settings": {},
-           "notes": {"bootstrap": BOOTSTRAP_NOTE, "interpretation": INTERPRETATION_NOTE, "rule": RULE_TEXT}}
+           "notes": {"bootstrap": BOOTSTRAP_NOTE, "interpretation": INTERPRETATION_NOTE, "rule": RULE_TEXT,
+                     "sensitivity": SENSITIVITY_TEXT}}
     for st in settings:
         oof = out_of_fold(runs, st, splits_dir, split)
         if len(oof["pairs"]) != expected[st]:
@@ -383,23 +495,28 @@ def summarize_model(out_dir, model, settings=SETTINGS, split="test", splits_dir=
         dm = contrasts(micro)
         if "Aprime_minus_A" in dm:
             total = dm["Aprime_minus_A"] + dm["B_minus_Aprime"]
-            assert abs(total - dm["dU"]) <= 1e-12, (total, dm["dU"])
+            if not abs(total - dm["dU"]) <= 1e-12:
+                raise AggregateError(f"A′ 분해 합 {total} != ΔU {dm['dU']}")
         boot = bootstrap(oof, n_boot=n_boot, seed=boot_seed)
         boot.pop("_samples")
         boot2 = two_stage_bootstrap(oof, n_boot=n_boot, seed=boot_seed)
         boot2.pop("_samples")
         sv = seed_variation(oof)
-        verdicts = {}
+        verdicts, sens = {}, {}
         for name in VERDICT_TARGETS:
             if name in dm:
-                verdicts[name] = "예비" if preliminary else verdict(
-                    name, boot2["intervals"][name], list(sv["stats"][name]["values"].values()))
+                seed_vals = list(sv["stats"][name]["values"].values())
+                verdicts[name] = "예비" if preliminary else verdict(name, boot2["intervals"][name], seed_vals)
+                s_ = sensitivity(name, boot2["intervals"][name], seed_vals)
+                if preliminary:
+                    s_ = {**s_, "verdict": "예비", "label": "예비"}
+                sens[name] = s_
         out["settings"][st] = {
             "n_pairs": len(oof["pairs"]), "evaluated_ratio": len(oof["pairs"]) / n_test,
             "conditions": pm, "contrasts_micro": dm, "contrasts_macro": contrasts({c: v["mrr_macro"]
                                                                                  for c, v in pm.items()}),
             "bootstrap_micro": boot, "two_stage_bootstrap_micro": boot2, "seed_variation_micro": sv,
-            "verdicts": verdicts}
+            "verdicts": verdicts, "sensitivity": sens}
 
     if "E2" in out["settings"] and "E3" in out["settings"]:
         bound = q / n_test
@@ -407,7 +524,8 @@ def summarize_model(out_dir, model, settings=SETTINGS, split="test", splits_dir=
         for c in conds:
             diff = out["settings"]["E2"]["conditions"][c]["mrr_micro"] - \
                 out["settings"]["E3"]["conditions"][c]["mrr_micro"]
-            assert abs(diff) <= bound + 1e-12, (c, diff, bound)
+            if not abs(diff) <= bound + 1e-12:
+                raise AggregateError(f"조건 {c}: E2 − E3 micro {diff}가 상한 q/N = {bound}를 넘는다")
             diffs[c] = diff
         out["e2_minus_e3"] = {"bound": bound, "q": q, "n_test": n_test, "diff_micro": diffs}
     return out
@@ -420,6 +538,15 @@ COND_LABELS = {"A": "A", "B": "B", "C": "C", "D": "D", "A_prime": "A′"}
 
 def _f(x, nd=4):
     return "—" if x is None or (isinstance(x, float) and np.isnan(x)) else f"{x:.{nd}f}"
+
+
+def _sens_cell(x):
+    if not x:
+        return "—"
+    if x["label"] == "예비":
+        return "예비"
+    t = x["t_interval"]
+    return f"{x['label']} (seed t 구간 [{_f(t['lo'])}, {_f(t['hi'])}])" if t["df"] else x["label"]
 
 
 def write_report(summary, path_md, path_json):
@@ -439,7 +566,8 @@ def write_report(summary, path_md, path_json):
     L += [f"- {w}" for w in summary["warnings"]] or ["- 없음"]
     L += ["", f"- 조건: {cond_txt} / fold: {summary['folds']} / seed: {summary['seeds']} / "
           f"점수 방향: {summary['direction']} / 고립 0 벡터: {summary['zero_isolated']}",
-          f"- splits manifest sha256: `{summary['manifest_sha256'][:16]}…`", "", f"> {RULE_TEXT}", ""]
+          f"- splits manifest sha256: `{summary['manifest_sha256'][:16]}…`", "", f"> {RULE_TEXT}", "",
+          f"> {SENSITIVITY_TEXT}", ""]
     for st, s in summary["settings"].items():
         L += [f"## {st} (평가 쌍 {s['n_pairs']}/{summary['n_test_pairs']} = {s['evaluated_ratio']:.1%})", ""]
         L += ["| 조건 | micro MRR (주) | macro MRR | hits@10 | mean rank |", "|---|---:|---:|---:|---:|"]
@@ -452,14 +580,15 @@ def write_report(summary, path_md, path_json):
               f"{b['level']:.0%} 백분위 구간. {BOOTSTRAP_NOTE} 판정에는 쓰지 않는다.",
               f"- {b2['label']}: 같은 {b2['n_boot']}회. **판정은 이 구간과 seed별 부호로 내린다.**", ""]
         L += ["| 대비 | micro (점추정) | 질병 95% 구간 | 2단계 95% 구간 (판정) | macro (점추정) | seed별 micro | "
-              "seed 평균 ± sd | 판정 |", "|---|---:|---|---|---:|---|---|---|"]
+              "seed 평균 ± sd | 판정 | 민감도 분석 |", "|---|---:|---|---|---:|---|---|---|---|"]
         sv = s["seed_variation_micro"]["stats"]
         for k, v in s["contrasts_micro"].items():
             iv, iv2 = b["intervals"][k], b2["intervals"][k]
             seeds = ", ".join(_f(x) for x in sv[k]["values"].values())
             L.append(f"| {CONTRAST_LABELS[k]} | {_f(v)} | [{_f(iv['lo'])}, {_f(iv['hi'])}] | "
                      f"[{_f(iv2['lo'])}, {_f(iv2['hi'])}] | {_f(s['contrasts_macro'][k])} | {seeds} | "
-                     f"{_f(sv[k]['mean'])} ± {_f(sv[k]['sd'])} | {s['verdicts'].get(k, '—')} |")
+                     f"{_f(sv[k]['mean'])} ± {_f(sv[k]['sd'])} | {s['verdicts'].get(k, '—')} | "
+                     f"{_sens_cell(s.get('sensitivity', {}).get(k))} |")
         L.append("")
     if "e2_minus_e3" in summary:
         e = summary["e2_minus_e3"]

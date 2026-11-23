@@ -32,8 +32,8 @@ def ckpts(tmp_path_factory):
     spec = {}
     for cond in ("A", "B"):
         cfg = root / f"{cond}.yaml"
-        cfg.write_text(_data.base_config(root / "data" / f"fold1-{cond}", True, 1) +
-                       "valid.every: 0\ntrain.checkpoint.every: 1\n", encoding="utf-8")
+        cfg.write_text(_data.base_config(root / "data" / f"fold1-{cond}", False, 1) +  # 기본 X형 데이터 + 일반 모델
+                       "valid.every: 0\ntrain.checkpoint.every: 1\n" + _data.ALLOW_NONPLAN_LINE, encoding="utf-8")
         spec[cond] = (cfg, root / f"run_{cond}", root / f"{cond}.log")
     codes = _data.run_kge_parallel(spec, cwd=root)
     for cond, code in codes.items():
@@ -50,7 +50,11 @@ def test_dataset_counts(ckpts):
     _root, counts = ckpts
     keep = len(_data.rows(SPLITS / "fold1" / "keep" / "train.tsv"))
     remove = len(_data.rows(SPLITS / "fold1" / "remove" / "train.tsv"))
-    assert counts["A"]["train"] == keep and counts["B"]["train"] == remove
+    # 기본은 X형(계획서 5절): 정방향 + 역관계 트리플
+    assert counts["A"]["train"] == 2 * keep and counts["B"]["train"] == 2 * remove
+    rel_ext = [ln.split("\t")[1] for ln in (_root / "data" / "fold1-A" / "relation_ids.del").read_text(
+        encoding="utf-8").splitlines()]
+    assert len(rel_ext) == 46 and "CtD_inv" in rel_ext
     assert (counts["A"]["valid"], counts["A"]["valid_dropped"]) == (151, 0)
     # remove에서는 유전자 제거로 고립된 약물이 낀 valid 쌍 2개가 LibKGE valid.del에서 빠진다
     assert (counts["B"]["valid"], counts["B"]["valid_dropped"], counts["B"]["test_dropped"]) == (149, 2, 0)
@@ -73,7 +77,8 @@ def test_batch_run_skip_and_failure(ckpts):
     assert made == ["distmult/A/fold1_seed0_test.meta.json", "distmult/A/fold1_seed0_test.tsv",
                     "distmult/B/fold1_seed0_test.meta.json", "distmult/B/fold1_seed0_test.tsv"]
     meta_b = run_eval.read_meta(out / "distmult" / "B" / "fold1_seed0_test.meta.json")
-    assert meta_b["sampling_verified"] is True and meta_b["libkge_check"]["entity_id_format"] == "index"
+    assert meta_b["sampling_verified"] is False  # num_samples 10 (계획서 밖, allow_nonplan_sampling)
+    assert meta_b["sampling_signature"]["inverse_mode"] == "X" and meta_b["libkge_check"]["entity_id_format"] == "index"
     assert meta_b["adapter_info"]["graph_variant"] == "remove"
     before = {p: p.stat().st_mtime_ns for p in out.rglob("*.tsv")}
 

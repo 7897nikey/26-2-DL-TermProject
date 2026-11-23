@@ -19,6 +19,10 @@
 #     fold: 1
 #     condition: A                       # A, A_prime, B, C, D
 #
+# 이 블록과 별도로 학습 설정은 계획서 5·6절 음성 샘플링이어야 한다 (어긋나면 job이 학습 시작 전에 에러):
+#   X형 데이터(libkge_dataset.py 기본, 역관계 <이름>_inv) + 일반 모델(model: distmult 등, reciprocal_relations_model 아님)
+#   negative_sampling.num_samples: {s: 3, p: 0, o: 110}
+#
 # 실행: PYTHONPATH가 src/eval을 가리켜야 LibKGE가 libkge_job 모듈과 이 파일을 찾는다.
 #   PYTHONPATH=/절대경로/26-2-DL-TermProject/src/eval kge start 설정.yaml
 #

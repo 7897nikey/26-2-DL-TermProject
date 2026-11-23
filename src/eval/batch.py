@@ -10,7 +10,9 @@ runs.tsv (탭 구분, 헤더 필수):
   같은 (model, condition, fold, seed) 중복 → 하나라도 어긋나면 아무것도 실행하지 않고 에러.
 - 줄마다 libkge_adapter.evaluate_checkpoint(split="test"). 한 줄이 실패해도 계속하고, 끝에 실패 목록
   (줄 번호, 에러 메시지)을 출력한다. 실패가 있으면 종료 코드 1.
-- 결과(tsv와 meta.json)가 이미 있으면 건너뛴다. --overwrite면 다시 평가한다.
+- 결과(tsv와 meta.json)가 이미 있고, 그 meta의 checkpoint_sha256이 목록의 체크포인트 파일과 같을 때만 건너뛴다.
+  체크포인트가 없거나, 해시가 다르거나(재학습 후 --overwrite를 잊은 경우), meta에 해시가 없으면 그 줄은 실패로
+  보고한다(옛 결과가 조용히 집계되지 않게). --overwrite면 다시 평가한다.
 """
 import argparse
 import csv
@@ -21,6 +23,32 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import adapter  # noqa: E402
 import run_eval  # noqa: E402
+
+
+def _sha256(path):
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def existing_matches(meta_path, checkpoint):
+    """이미 있는 결과가 이 체크포인트로 만든 것인지. 아니면 ValueError/FileNotFoundError (메시지에 이유)."""
+    if not Path(checkpoint).is_file():
+        raise FileNotFoundError(f"체크포인트가 없다: {checkpoint} (이미 있는 결과를 이 체크포인트와 대조할 수 없다)")
+    try:
+        recorded = run_eval.read_meta(meta_path).get("checkpoint_sha256")
+    except ValueError as e:  # json 오류
+        raise ValueError(f"이미 있는 결과의 meta를 읽을 수 없다: {meta_path} ({e})")
+    if recorded is None:
+        raise ValueError(f"이미 있는 결과 {meta_path}에 checkpoint_sha256이 없어 이 체크포인트로 만든 것인지 모른다. "
+                         "다시 평가하려면 --overwrite")
+    now = _sha256(checkpoint)
+    if recorded != now:
+        raise ValueError(f"이미 있는 결과 {meta_path}는 다른 체크포인트로 만든 것이다 (기록 {recorded[:12]}…, "
+                         f"목록의 체크포인트 {now[:12]}…). 다시 평가하려면 --overwrite")
 
 REQUIRED = ("checkpoint", "model", "condition", "fold", "seed")
 EXPECTED_ERRORS = (ValueError, FileNotFoundError, FileExistsError, IOError)
@@ -87,8 +115,15 @@ def run_batch(runs_path, splits_dir, out_dir, overwrite=False, log=print):
         tag = f"{r['line']}번 줄 {r['model']}/{r['condition']}/fold{r['fold']}_seed{r['seed']}"
         path = run_eval.record_path(out_dir, r["model"], r["condition"], r["fold"], r["seed"], "test")
         if not overwrite and path.exists() and path.with_suffix(".meta.json").exists():
+            try:
+                existing_matches(path.with_suffix(".meta.json"), r["checkpoint"])
+            except (ValueError, OSError) as e:
+                msg = f"{type(e).__name__}: {e}"
+                result["failed"].append((r["line"], msg))
+                log(f"[실패] {tag}: {msg.splitlines()[0]}")
+                continue
             result["skipped"].append(r["line"])
-            log(f"[건너뜀] {tag}: 결과가 이미 있다 ({path})")
+            log(f"[건너뜀] {tag}: 같은 체크포인트(sha256 일치)로 만든 결과가 이미 있다 ({path})")
             continue
         try:
             summary = libkge_adapter.evaluate_checkpoint(

@@ -194,7 +194,7 @@ def test_git_dirty_scope(monkeypatch):
 
 
 def test_extra_meta_clash(tmp_path):
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="겹친다"):
         run_eval.evaluate_model(adapter.EmbeddingDistMult(dummy()), "dummy", SPLITS, 1, "A", 0, "test", tmp_path,
                                 extra_meta={"fold": 2})
     assert not (tmp_path / "dummy").exists()  # 평가 전에 막는다

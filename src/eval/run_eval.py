@@ -70,7 +70,8 @@ def _sha256(path):
 def _nan_to_none(x):
     """JSON 표준에 없는 NaN/inf를 null로 (json.dump(allow_nan=False)가 통과하게)."""
     if isinstance(x, float) and not math.isfinite(x):
-        assert math.isnan(x), f"inf는 지표에 나올 수 없다: {x}"
+        if not math.isnan(x):
+            raise ValueError(f"inf는 지표에 나올 수 없다: {x}")
         return None
     if isinstance(x, dict):
         return {k: _nan_to_none(v) for k, v in x.items()}
@@ -114,9 +115,11 @@ def evaluate_model(model, model_name, splits_dir, fold, condition, seed, split, 
     extra_meta: meta.json에 덧붙일 키 (예: 체크포인트 정보). 기본 키와 겹치면 에러.
     meta.json의 NaN은 null로 쓴다 (read_meta가 NaN으로 되돌린다).
     """
-    assert split in ("valid", "test"), split
+    if split not in ("valid", "test"):
+        raise ValueError(f"split은 valid 또는 test: {split}")
     clash = set(extra_meta or {}) & set(META_KEYS)
-    assert not clash, f"extra_meta가 기본 키와 겹친다: {sorted(clash)}"
+    if clash:
+        raise ValueError(f"extra_meta가 기본 키와 겹친다: {sorted(clash)}")
     path = record_path(out_dir, model_name, condition, fold, seed, split)
     meta_path = path.with_suffix(".meta.json")
     if not overwrite and (path.exists() or meta_path.exists()):
@@ -137,7 +140,8 @@ def evaluate_model(model, model_name, splits_dir, fold, condition, seed, split, 
         "git_commit": commit.strip() if commit else "unknown",
         "git_dirty": None if status is None else bool(status.strip()),  # git 실패 시 null
     }
-    assert tuple(sorted(meta_json)) == tuple(sorted(META_KEYS))
+    if sorted(meta_json) != sorted(META_KEYS):
+        raise RuntimeError(f"meta 키가 META_KEYS와 다르다: {sorted(meta_json)}")
     meta_json.update(extra_meta or {})
     with open(meta_path, "w", encoding="utf-8", newline="\n") as f:
         json.dump(_nan_to_none(meta_json), f, indent=2, sort_keys=True, ensure_ascii=False, allow_nan=False)

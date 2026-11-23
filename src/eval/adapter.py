@@ -81,7 +81,8 @@ def relation_ids(splits_dir):
     """{"CtD", "n_original", "CtD_inv"} — splits/relations.tsv에서 읽는다."""
     rows = read_tsv(Path(splits_dir) / "relations.tsv")
     ids = [int(i) for i, _ in rows]
-    assert ids == list(range(len(rows))), "relations.tsv 번호가 0부터 연속이 아니다"
+    if ids != list(range(len(rows))):
+        raise ValueError("relations.tsv 번호가 0부터 연속이 아니다")
     by_name = {name: int(i) for i, name in rows}
     ctd, n = by_name["CtD"], len(rows)
     return {"CtD": ctd, "n_original": n, "CtD_inv": ctd + n}
@@ -89,11 +90,13 @@ def relation_ids(splits_dir):
 
 def graph_variant(splits_dir, condition):
     """조건의 학습 그래프 변형(keep/remove). manifest의 conditions[...]["train"]에서 읽는다."""
-    assert condition in CONDITIONS, condition
+    if condition not in CONDITIONS:
+        raise ValueError(f"모르는 조건: {condition!r} (가능: {list(CONDITIONS)})")
     manifest = json.loads((Path(splits_dir) / "manifest.json").read_text(encoding="utf-8"))
     train = manifest["conditions"][condition]["train"]  # 예: "keep/train.tsv"
     variant = Path(train).parent.as_posix()
-    assert Path(train).name == "train.tsv" and variant == EXPECTED_VARIANT[condition], (condition, train)
+    if Path(train).name != "train.tsv" or variant != EXPECTED_VARIANT[condition]:
+        raise ValueError(f"manifest의 조건 {condition} 학습 파일이 예상과 다르다: {train}")
     return variant
 
 
@@ -115,7 +118,8 @@ def _isolated_cached(splits_dir, fold, variant):
     for h, _r, t in read_tsv(fd / "train.tsv"):
         connected.add(int(h))
         connected.add(int(t))
-    assert connected == read_ids(fd / "neg_pool_U.txt"), f"{fd}: 연결 노드 != neg_pool_U.txt"
+    if connected != read_ids(fd / "neg_pool_U.txt"):
+        raise ValueError(f"{fd}: 연결 노드 != neg_pool_U.txt")
 
     compounds, diseases = [], []
     for i, _name, k in read_tsv(root / "entities.tsv"):
@@ -146,7 +150,8 @@ def score_matrix(model, rep, diseases, drugs, direction, rel_id):
         else:
             raise ValueError(f"direction은 'inverse' 또는 'forward': {direction}")
     s = s.detach().to("cpu", torch.float64).numpy()
-    assert s.shape == (len(diseases), len(drugs)), s.shape
+    if s.shape != (len(diseases), len(drugs)):
+        raise ValueError(f"score_with 결과 모양 {s.shape} != {(len(diseases), len(drugs))}")
     return s
 
 
@@ -165,7 +170,8 @@ def make_score_fn(model, splits_dir, fold, condition, direction="inverse", zero_
     if direction == "inverse" and model.num_relations <= rel["CtD_inv"]:
         raise ValueError(f"num_relations={model.num_relations}라 CtD_inv({rel['CtD_inv']})가 없다. "
                          f"{INVERSE_GUARD_MSG}")
-    assert rel_id < model.num_relations, (rel_id, model.num_relations)
+    if rel_id >= model.num_relations:
+        raise ValueError(f"관계 번호 {rel_id}가 num_relations={model.num_relations} 밖이다")
 
     variant = graph_variant(splits_dir, condition)
     iso_c, iso_d = isolated_entities(splits_dir, fold, variant)
@@ -174,7 +180,8 @@ def make_score_fn(model, splits_dir, fold, condition, direction="inverse", zero_
     model.eval()
     with torch.no_grad():
         rep = model.entity_representations().detach().clone()  # 한 번만 계산, 모델 파라미터와 분리
-    assert rep.dim() == 2 and rep.shape[0] == n_entities, tuple(rep.shape)
+    if rep.dim() != 2 or rep.shape[0] != n_entities:
+        raise ValueError(f"entity_representations 모양 {tuple(rep.shape)}: [{n_entities}, dim]이어야 한다")
     if zero_isolated and (iso_c or iso_d):
         rep[torch.as_tensor(iso_c + iso_d, dtype=torch.long, device=rep.device)] = 0
 

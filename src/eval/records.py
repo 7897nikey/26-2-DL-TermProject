@@ -35,14 +35,18 @@ def candidate_masks(task):
 def rank_queries(score_fn, task, meta):
     """질의별 기록 목록. score_fn(diseases, drugs) -> [질병 x 약물] 점수 (ranking.evaluate와 같은 규약)."""
     missing = [k for k in META_KEYS if k not in meta]
-    assert not missing, f"meta에 없는 키: {missing}"
-    assert meta["split"] in ("valid", "test"), meta["split"]
+    if missing:
+        raise ValueError(f"meta에 없는 키: {missing}")
+    if meta["split"] not in ("valid", "test"):
+        raise ValueError(f"split은 valid 또는 test: {meta['split']}")
 
     drugs = task["drugs_full"]
     diseases = sorted(set(d for _c, d in task["queries"]))
     scores = np.asarray(score_fn(diseases, drugs), dtype=np.float64)
-    assert scores.shape == (len(diseases), len(drugs)), scores.shape
-    assert np.isfinite(scores).all(), "점수에 NaN/inf가 있다"  # NaN은 비교가 전부 False라 순위가 조용히 틀어진다
+    if scores.shape != (len(diseases), len(drugs)):
+        raise ValueError(f"점수 행렬 모양 {scores.shape} != {(len(diseases), len(drugs))}")
+    if not np.isfinite(scores).all():  # NaN은 비교가 전부 False라 순위가 조용히 1등으로 틀어진다
+        raise ValueError("점수에 NaN/inf가 있다")
 
     row_of = {d: i for i, d in enumerate(diseases)}
     col_of = {c: j for j, c in enumerate(drugs)}
@@ -79,7 +83,8 @@ def _sort_key(r):
 
 def _fmt(v):
     s = repr(v) if isinstance(v, float) else str(v)  # float repr은 읽으면 같은 값으로 돌아온다
-    assert "\t" not in s and "\n" not in s, s
+    if "\t" in s or "\n" in s:
+        raise ValueError(f"기록 값에 탭/줄바꿈이 있다: {s!r}")
     return s
 
 
@@ -95,7 +100,8 @@ def write_records(path, records):
 
 def read_records(path):
     rows = read_tsv(path)
-    assert rows and tuple(rows[0]) == FIELDS, f"헤더가 다르다: {rows[:1]}"
+    if not rows or tuple(rows[0]) != FIELDS:
+        raise ValueError(f"{path}: 헤더가 다르다: {rows[:1]}")
     return [{k: _TYPES[k](v) for k, v in zip(FIELDS, row)} for row in rows[1:]]
 
 
@@ -103,10 +109,11 @@ def summarize(records):
     """setting별 {n, mrr_micro, mrr_macro, hits@1, hits@3, hits@10, mean_rank}.
 
     setting으로만 묶는다. fold는 여러 개가 섞여도 된다(out-of-fold 집계).
-    (model, condition, seed, split) 조합이 2개 이상 섞이면 AssertionError.
+    (model, condition, seed, split) 조합이 2개 이상 섞이면 ValueError.
     """
     combos = {(r["model"], r["condition"], r["seed"], r["split"]) for r in records}
-    assert len(combos) <= 1, f"summarize에 (model, condition, seed, split)이 섞여 있다: {sorted(combos)}"
+    if len(combos) > 1:
+        raise ValueError(f"summarize에 (model, condition, seed, split)이 섞여 있다: {sorted(combos)}")
     out = {}
     for setting in SETTINGS:
         rs = [r for r in records if r["setting"] == setting]

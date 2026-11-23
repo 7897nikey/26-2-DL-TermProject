@@ -85,20 +85,30 @@ def model_lines(reciprocal):
             if reciprocal else "model: distmult\n")
 
 
+ALLOW_NONPLAN_LINE = "user: {allow_nonplan_sampling: true}\n"  # 빠른 테스트용 (계획서 밖 샘플링, verified=False)
+
+
 def base_config(dataset_dir, reciprocal, epochs, batch_size=4096, lr=0.5, dim=32, num_samples=10):
-    """작은 DistMult 학습 설정 (cpu, seed 고정, LibKGE pickle 끔)."""
+    """작은 DistMult 학습 설정 (cpu, seed 고정, LibKGE pickle 끔).
+
+    기본 num_samples=10(s·o 모두)과 R형은 계획서 밖이다 (빠른 테스트용). 이 설정을 쓰는 학습은
+    user.allow_nonplan_sampling: true가 있어야 평가·검증 대조를 통과한다(ALLOW_NONPLAN_LINE 또는 user 블록).
+    num_samples="plan"이면 계획서 6절 값(s 3, p 0, o 110)."""
+    ns = "{s: 3, p: 0, o: 110}" if num_samples == "plan" else f"{{s: {num_samples}, o: {num_samples}}}"
     return ("job.type: train\njob.device: cpu\n"
             f"dataset.name: {dataset_dir}\n"  # 절대경로: os.path.join(kge/data, name)이 그대로 이 경로가 된다
             "dataset.pickle: False\n" + model_lines(reciprocal) +
             "random_seed: {default: 0, python: 0, torch: 0, numpy: 0}\n"
             f"train: {{type: negative_sampling, max_epochs: {epochs}, batch_size: {batch_size}, "
             f"optimizer: {{default: {{type: Adagrad, args: {{lr: {lr}}}}}}}}}\n"
-            f"negative_sampling: {{num_samples: {{s: {num_samples}, o: {num_samples}}}}}\n"
+            f"negative_sampling: {{num_samples: {ns}}}\n"
             f"lookup_embedder: {{dim: {dim}}}\n")
 
 
-def untrained_model(dataset_dir, model="distmult", dim=8, **options):
-    """학습 안 한 LibKGE 모델을 프로세스 안에서 바로 만든다 (체크포인트 없이, 빠름)."""
+def untrained_model(dataset_dir, model="distmult", dim=8, allow_nonplan=True, **options):
+    """학습 안 한 LibKGE 모델을 프로세스 안에서 바로 만든다 (체크포인트 없이, 빠름).
+
+    allow_nonplan=True(기본)면 user.allow_nonplan_sampling: true를 넣는다 (LibKGE 기본 num_samples는 계획서 밖)."""
     from kge import Config, Dataset
     from kge.model import KgeModel
 
@@ -110,6 +120,11 @@ def untrained_model(dataset_dir, model="distmult", dim=8, **options):
             "lookup_embedder": {"dim": dim}, "random_seed": {"default": 0}}
     if model == "reciprocal_relations_model":
         opts["reciprocal_relations_model"] = {"base_model": {"type": "distmult"}}
+    user = dict(options.pop("user", {}))
+    if allow_nonplan:
+        user.setdefault("allow_nonplan_sampling", True)
+    if user:
+        opts["user"] = user
     opts.update(options)
     c.load_options(opts)
     ds = Dataset.create(c, preload_data=False)

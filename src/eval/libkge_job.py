@@ -10,8 +10,11 @@ LibKGE는 eval.type의 `<type>.class_name`을 config의 modules 목록에서 찾
 kge/misc.py init_from), import한 yaml은 modules의 모듈 파일 폴더에서 찾는다(kge/config.py _import).
 그래서 PYTHONPATH에 src/eval을 넣고 modules: [libkge_job]으로 붙인다.
 
-job은 생성될 때(학습 시작 전) 계획서 3절 설정(2 epoch마다 검증, patience 3, 지표 이름 등)을 검사하고,
+job은 생성될 때(학습 시작 전) 계획서 3절 설정(2 epoch마다 검증, valid.last: false, patience 3, 지표 이름 등)과
+계획서 5·6절 음성 샘플링(X형, num_samples head 3 / tail 110 / 관계 0)을 검사하고,
 첫 검증 때 check_against_split·check_sampling을 부른다. 어긋나면 예외 → LibKGE 학습이 멈춘다.
+검증 trace에는 LibKGE 데이터 폴더 번호표(entity_ids.del, relation_ids.del)의 sha256을 남긴다. 이 값은 체크포인트의
+valid_trace에 저장되어, 평가 때 libkge_adapter.LibKGEModel이 데이터 폴더가 학습 때와 같은지 대조한다.
 """
 import sys
 from pathlib import Path
@@ -42,12 +45,11 @@ valid.early_stopping.threshold.metric_value: 0.0"""
 def check_plan_config(config):
     """계획서 3절 검증 설정과 다르면 ValueError (팀 설정에 넣을 줄을 메시지에 보여 준다)."""
     expect = {"eval.type": JOB_KEY, "valid.split": "valid", "valid.metric": METRIC, "valid.metric_max": True,
-              "valid.every": PLAN_EVERY, "valid.early_stopping.patience": PLAN_PATIENCE,
+              "valid.every": PLAN_EVERY, "valid.last": False, "valid.early_stopping.patience": PLAN_PATIENCE,
               "valid.early_stopping.threshold.metric_value": 0.0}
+    # valid.last: true는 max_epochs가 2의 배수가 아니면 계획 밖의 검증을 한 번 더 돌린다. 2의 배수일 때도 효과가 없으므로
+    # 설정 줄을 하나로 고정해 둔다 (README 8절 5번).
     bad = {k: config.get(k) for k, v in expect.items() if config.get(k) != v}
-    # valid.last=True면 max_epochs가 2의 배수가 아닐 때 계획 밖의 검증이 한 번 더 돈다
-    if config.get("valid.last") and config.get("train.max_epochs") % PLAN_EVERY != 0:
-        bad["valid.last"] = True
     if bad:
         raise ValueError(f"계획서 3절 검증 설정과 다르다: {bad}\n설정에 다음 줄을 넣어라:\n{REQUIRED_LINES}")
     # 학습 시작 전에 막을 수 있는 샘플링 조건 (첫 검증 때 libkge_adapter.check_sampling이 다시 확인한다)
@@ -62,6 +64,11 @@ def check_plan_config(config):
     for k in ("splits_dir", "fold", "condition"):
         if not config.exists(f"user.{k}"):
             raise ValueError(f"user.{k}가 없다. 설정의 user 블록에 splits_dir, fold, condition을 넣어라")
+    # 계획서 5·6절 음성 샘플링 (역관계 방식은 데이터를 읽어야 확실하므로 첫 검증 때 check_sampling이 다시 본다)
+    problems = libkge_adapter.plan_sampling_problems(config)
+    if problems and not libkge_adapter.allow_nonplan_sampling(config):
+        raise ValueError("음성 샘플링 설정이 계획서와 다르다:\n- " + "\n- ".join(problems) +
+                         f"\n의도한 것(예: 빠른 테스트)이면 {libkge_adapter.ALLOW_NONPLAN_KEY}: true")
 
 
 class PlanE1ValidJob(EvaluationJob):
@@ -78,11 +85,13 @@ class PlanE1ValidJob(EvaluationJob):
         self.condition = str(config.get("user.condition"))
         self.inverse = config.get("user.inverse") if config.exists("user.inverse") else "auto"
         self.plan_checks = None
+        self.id_maps = None
 
     def _first_checks(self, wrapper):
         split = libkge_adapter.check_against_split(wrapper, self.splits_dir, self.fold, self.condition)
         sampling = libkge_adapter.check_sampling(wrapper, self.splits_dir, self.fold, self.condition)
         self.plan_checks = {"split": split, "sampling_verified": sampling["sampling_verified"]}
+        self.id_maps = libkge_adapter.id_map_hashes(self.dataset)
         self.config.log(f"{JOB_KEY}: 학습 그래프·샘플링 대조 통과 {self.plan_checks}")
 
     @torch.no_grad()
@@ -101,4 +110,5 @@ class PlanE1ValidJob(EvaluationJob):
                "e2_mrr_micro_valid": summary["E2"]["mrr_micro"],
                "e3_mrr_micro_valid": summary["E3"]["mrr_micro"],
                "e1_n_valid": summary["E1"]["n"],
-               "sampling_verified": self.plan_checks["sampling_verified"]})
+               "sampling_verified": self.plan_checks["sampling_verified"],
+               **self.id_maps})

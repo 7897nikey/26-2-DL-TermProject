@@ -54,11 +54,12 @@ user:
   fold: {fold}
   condition: {condition}
 """
+ALLOW_USER_LINE = "  allow_nonplan_sampling: true\n"  # 빠른 테스트(R형, num_samples 10)는 계획서 밖
 
 
 def plan_config(dataset_dir, condition, epochs):
-    return _data.base_config(dataset_dir, True, epochs) + PLAN_LINES.format(splits=SPLITS, fold=FOLD,
-                                                                            condition=condition)
+    return (_data.base_config(dataset_dir, True, epochs) +
+            PLAN_LINES.format(splits=SPLITS, fold=FOLD, condition=condition) + ALLOW_USER_LINE)
 
 
 def read_trace(run):
@@ -91,9 +92,12 @@ def runs(tmp_path_factory):
 def test_trace_every_two_epochs(runs):
     trace = read_trace(runs["main"])
     assert [t["epoch"] for t in trace] == [2, 4, 6]
+    hashes = la.id_map_hashes(la.LibKGEModel.from_model(_data.untrained_model(runs["ds"]), SPLITS).kge.dataset)
     for t in trace:
-        assert t["split"] == "valid" and t["e1_n_valid"] == 149 and t["sampling_verified"] is True
+        # allow_nonplan_sampling(R형, num_samples 10)이라 verified=False
+        assert t["split"] == "valid" and t["e1_n_valid"] == 149 and t["sampling_verified"] is False
         assert {"e1_mrr_macro_valid", "e2_mrr_micro_valid", "e3_mrr_micro_valid"} <= set(t)
+        assert {k: t[k] for k in hashes} == hashes  # 데이터 폴더 번호표 sha256 (L1 대조용)
 
 
 # 2. 일치 검증 -------------------------------------------------------------
@@ -157,8 +161,10 @@ def test_plan_config_guard():
 # 5. check_sampling --------------------------------------------------------
 def test_check_sampling(runs, tmp_path):
     with la.LibKGEModel(runs["main"] / f"checkpoint_{EPOCHS:05d}.pt", SPLITS) as w:
-        ok = la.check_sampling(w, SPLITS, FOLD, "A")
-        assert ok["sampling_verified"] is True and ok["pure_uniform"] and ok["filtering_off"]
+        with pytest.warns(UserWarning, match="계획서와 다르다"):
+            ok = la.check_sampling(w, SPLITS, FOLD, "A")
+        assert ok["sampling_verified"] is False and ok["pure_uniform"] and ok["filtering_off"]
+        assert len(ok["nonplan_sampling"]) == 2  # R형 + num_samples 10
         assert ok["n_negative_pool"] == len(ranking.read_ids(SPLITS / "fold1" / "keep" / "neg_pool_U.txt"))
         for cond in ("C", "A_prime", "D"):
             with pytest.raises(ValueError, match="커스텀 샘플러 필요"):
@@ -186,7 +192,8 @@ def test_evaluate_checkpoint_records_sampling(runs, tmp_path):
     ckpt = runs["main"] / f"checkpoint_{EPOCHS:05d}.pt"
     la.evaluate_checkpoint(ckpt, "distmult_libkge", SPLITS, FOLD, "A", 0, "test", tmp_path)
     meta = run_eval.read_meta(tmp_path / "distmult_libkge" / "A" / "fold1_seed0_test.meta.json")
-    assert meta["sampling_verified"] is True
+    assert meta["sampling_verified"] is False and meta["sampling_check"]["allow_nonplan_sampling"] is True
+    assert meta["id_map_verified"] is True  # libkge_job으로 학습 → trace의 번호표와 일치
     assert meta["negative_sampling"]["sampling_type"] == "uniform"
     assert meta["negative_sampling"]["num_samples"]["s"] == 10 and meta["negative_sampling"]["num_samples"]["o"] == 10
     assert meta["sampling_check"]["pure_uniform"] is True
@@ -269,7 +276,9 @@ def _partial_int_dataset(ds, tmp_path):
 def test_from_model_shares_parameters(runs):
     with la.LibKGEModel(runs["main"] / "checkpoint_00002.pt", SPLITS) as w:
         w2 = la.LibKGEModel.from_model(w.kge, SPLITS)
-        assert w2.checkpoint_path is None and w2.describe() == w.describe()
+        d, d2 = w.describe(), w2.describe()
+        assert (d.pop("id_map_verified"), d2.pop("id_map_verified")) == (True, None)  # 메모리 속 모델은 대조 대상 없음
+        assert w2.checkpoint_path is None and d2 == d
         assert w2.entity_representations().data_ptr() != 0
         w2.close()  # 체크포인트 없이 만든 것은 지울 임시 폴더가 없다
 
@@ -286,7 +295,7 @@ def test_sampling_filtering_and_train_type(runs):
     with pytest.warns(UserWarning, match="계획서 6절"):
         out = la.check_sampling(w, SPLITS, FOLD, "A")
     assert out["filtering_off"] is False and out["allow_negative_filtering"] is True
-    assert out["sampling_verified"] is True
+    assert out["sampling_signature"]["filtering"] == {"s": False, "p": False, "o": True}
     # negative sampling이 아닌 학습 → 에러
     for train_type in ("KvsAll", "1vsAll"):
         w = la.LibKGEModel.from_model(_data.untrained_model(runs["ds"], train={"type": train_type}), SPLITS)
@@ -303,6 +312,9 @@ def _plan_ok_config():
                                                    float(v) if v.replace(".", "").isdigit() else v))
     c.set("train.type", "negative_sampling")
     c.set("train.max_epochs", 6)
+    c.set("model", "distmult")
+    c.set("negative_sampling.num_samples.s", 3)
+    c.set("negative_sampling.num_samples.o", 110)
     c.set("user.splits_dir", str(SPLITS), create=True)
     c.set("user.fold", 1, create=True)
     c.set("user.condition", "A", create=True)
@@ -321,3 +333,144 @@ def test_plan_config_sampling_guards():
         libkge_job.check_plan_config(c)
     c.set("user.allow_negative_filtering", True, create=True)
     libkge_job.check_plan_config(c)
+
+
+# 7. 리뷰(eval_review.md) 회귀 -------------------------------------------------------
+# H1·M1: 계획서 5·6절 음성 샘플링 (X형, head 3 / tail 110 / 관계 0)
+PLAN_NS = {"num_samples": {"s": 3, "p": 0, "o": 110}}
+
+
+@pytest.fixture(scope="module")
+def ds_x(tmp_path_factory):
+    """조건 A의 X형 데이터셋 (libkge_dataset.build 기본값 = 계획서 5절)."""
+    import libkge_dataset
+    out = tmp_path_factory.mktemp("dsX_plan") / "fold1-A"
+    libkge_dataset.build(SPLITS, FOLD, "A", out, id_format="index")
+    return out
+
+
+def test_resolved_num_samples():
+    from kge import Config
+    c = Config()
+    assert la.resolved_num_samples(c) == {"s": 3, "p": 0, "o": 3}  # LibKGE 기본값: o=-1 → s와 같다
+    c.set("negative_sampling.num_samples.s", -1)
+    c.set("negative_sampling.num_samples.o", 110)
+    assert la.resolved_num_samples(c) == {"s": 110, "p": 0, "o": 110}
+
+
+def test_reciprocal_rejected_even_with_plan_num_samples(runs):
+    """R형은 num_samples가 3/110이어도 CtD_inv의 약물 대체 음성이 3개뿐 → 막는다 (옛 코드: verified=True)."""
+    w = la.LibKGEModel.from_model(_data.untrained_model(runs["ds"], "reciprocal_relations_model",
+                                                        allow_nonplan=False, negative_sampling=PLAN_NS), SPLITS)
+    assert w.inverse_mode == "R"
+    with pytest.raises(ValueError, match="R형"):
+        la.check_sampling(w, SPLITS, FOLD, "A")
+
+
+def test_default_num_samples_rejected(ds_x):
+    """LibKGE 기본 num_samples(o=-1 → 3)는 tail 110이 아니다 → 막는다 (옛 코드: verified=True)."""
+    w = la.LibKGEModel.from_model(_data.untrained_model(ds_x, allow_nonplan=False), SPLITS)
+    assert w.inverse_mode == "X"
+    with pytest.raises(ValueError, match="num_samples"):
+        la.check_sampling(w, SPLITS, FOLD, "A")
+    # 허용 옵션 → 경고 + verified=False + 이유 기록
+    w = la.LibKGEModel.from_model(_data.untrained_model(ds_x), SPLITS)
+    with pytest.warns(UserWarning, match="계획서와 다르다"):
+        out = la.check_sampling(w, SPLITS, FOLD, "A")
+    assert out["sampling_verified"] is False and out["sampling_signature"]["num_samples"] == {"s": 3, "p": 0, "o": 3}
+
+
+def test_plan_sampling_passes_without_allow(ds_x):
+    """X형 + 3/0/110, 허용 옵션 없음 → verified=True (학습 없이 빠른 확인; 실제 학습은 slow 테스트)."""
+    w = la.LibKGEModel.from_model(_data.untrained_model(ds_x, allow_nonplan=False, negative_sampling=PLAN_NS),
+                                  SPLITS)
+    out = la.check_sampling(w, SPLITS, FOLD, "A")
+    assert out["sampling_verified"] is True and out["nonplan_sampling"] == []
+    assert out["sampling_signature"] == {"train_type": "negative_sampling", "inverse_mode": "X",
+                                         "num_samples": {"s": 3, "p": 0, "o": 110},
+                                         "filtering": {"s": False, "p": False, "o": False}}
+
+
+def test_plan_config_rejects_nonplan_sampling():
+    c = _plan_ok_config()
+    c.set("model", "reciprocal_relations_model")
+    with pytest.raises(ValueError, match="R형"):
+        libkge_job.check_plan_config(c)
+    c = _plan_ok_config()
+    c.set("negative_sampling.num_samples.o", -1)  # LibKGE 기본값 → 3
+    with pytest.raises(ValueError, match="num_samples"):
+        libkge_job.check_plan_config(c)
+    c.set("user.allow_nonplan_sampling", True, create=True)
+    libkge_job.check_plan_config(c)
+
+
+# L3: valid.last: true는 max_epochs와 상관없이 거부 (README 8절 5번 "필수")
+def test_plan_config_requires_valid_last_false():
+    c = _plan_ok_config()
+    assert c.get("train.max_epochs") % 2 == 0
+    c.set("valid.last", True)
+    with pytest.raises(ValueError, match="valid.last"):
+        libkge_job.check_plan_config(c)
+
+
+# L1: 번호 순서가 다른 데이터 폴더 → 조용히 뒤섞이지 않고 에러
+def _shuffled_copy(ds, out, seed=11):
+    import random
+    shutil.copytree(ds, out)
+    lines = (out / "entity_ids.del").read_text(encoding="utf-8").splitlines()
+    ext = [ln.split("\t", 1)[1] for ln in lines]
+    perm = list(range(len(ext)))
+    random.Random(seed).shuffle(perm)  # 새 번호 perm[i] ← 옛 번호 i
+    new_ext = [None] * len(ext)
+    for old, new in enumerate(perm):
+        new_ext[new] = ext[old]
+    (out / "entity_ids.del").write_text("".join(f"{i}\t{e}\n" for i, e in enumerate(new_ext)), encoding="utf-8")
+    for name in ("train.del", "valid.del", "test.del"):
+        rows = [ln.split("\t") for ln in (out / name).read_text(encoding="utf-8").splitlines() if ln]
+        (out / name).write_text("".join(f"{perm[int(h)]}\t{r}\t{perm[int(t)]}\n" for h, r, t in rows),
+                                encoding="utf-8")
+    return out
+
+
+def test_id_map_mismatch_detected(runs, tmp_path):
+    import torch
+    src = runs["main"] / f"checkpoint_{EPOCHS:05d}.pt"
+    ck = torch.load(src, map_location="cpu")
+    ck["config"].set("dataset.name", str(tmp_path / "moved_away"))
+    moved = tmp_path / "moved.pt"
+    torch.save(ck, moved)
+    shuffled = _shuffled_copy(runs["ds"], tmp_path / "ds_shuffled")
+    # 내용(학습 트리플)은 같아서 check_against_split은 통과했을 것: 번호표 대조만이 막는다
+    with pytest.raises(ValueError, match="번호표가 학습 때와 다르다"):
+        la.LibKGEModel(moved, SPLITS, dataset_dir=shuffled)
+    # 같은 데이터 폴더 → 대조 통과
+    with la.LibKGEModel(src, SPLITS) as w:
+        assert w.id_map_verified is True
+    # 번호표 기록이 없는 체크포인트(학습 전, libkge_job 없이 학습) → verified False
+    with la.LibKGEModel(runs["main"] / "checkpoint_00000.pt", SPLITS) as w:
+        assert w.id_map_verified is False
+
+
+# 계획서 설정 그대로의 실제 학습 (허용 옵션 없이) — slow ------------------------------------------
+@pytest.mark.slow
+def test_plan_setting_training_end_to_end(ds_x, tmp_path):
+    """X형 + num_samples 3/0/110 + 계획서 검증 설정, allow_nonplan_sampling 없이 2 에폭 학습(첫 검증까지).
+    작은 dim·큰 batch로 줄였지만 학습 그래프는 fold 1 조건 A 전체라 수 분 걸린다."""
+    cfg = tmp_path / "plan.yaml"
+    cfg.write_text(_data.base_config(ds_x, False, 2, batch_size=8192, dim=8, num_samples="plan") +
+                   PLAN_LINES.format(splits=SPLITS, fold=FOLD, condition="A"), encoding="utf-8")
+    assert "allow_nonplan_sampling" not in cfg.read_text(encoding="utf-8")
+    env = dict(os.environ, PYTHONPATH=str(EVAL))
+    run = tmp_path / "run"
+    codes = _data.run_kge_parallel({"plan": (cfg, run, tmp_path / "plan.log")}, cwd=tmp_path, env=env, timeout=1800)
+    assert codes["plan"] == 0, (tmp_path / "plan.log").read_text()[-3000:]
+    (t,) = read_trace(run)
+    assert t["epoch"] == 2 and t["sampling_verified"] is True
+
+    la.evaluate_checkpoint(run / "checkpoint_best.pt", "distmult_plan", SPLITS, FOLD, "A", 0, "test", tmp_path / "out")
+    meta = run_eval.read_meta(tmp_path / "out" / "distmult_plan" / "A" / "fold1_seed0_test.meta.json")
+    assert meta["sampling_verified"] is True and meta["id_map_verified"] is True
+    assert meta["sampling_check"]["nonplan_sampling"] == []
+    assert meta["sampling_signature"]["inverse_mode"] == "X"
+    assert meta["sampling_signature"]["num_samples"] == {"s": 3, "p": 0, "o": 110}
+    print(f"\n[계획서 설정 학습] valid E1 {t['e1_mrr_micro_valid']:.4f}, test E1 {meta['summary']['E1']['mrr_micro']:.4f}")

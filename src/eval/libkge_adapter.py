@@ -4,14 +4,19 @@ LibKGE(uma-pi1/kge, 팀 고정 커밋 9bca31fe) API를 쓴다. kge는 함수 안
 (hetkg)에서도 이 파일을 import할 수 있다. Python 3.9 호환.
 
 지원하는 역관계 방식
-- R형: 정방향만 있는 데이터 + model: reciprocal_relations_model
-       우리 역관계 번호(r + 23) → LibKGE 번호(LibKGE의 r 번호 + LibKGE 관계 수)
-- X형: 역관계가 데이터에 별도 관계로 들어 있음(원논문 *-with-inverse 방식, 예: CtD_inv) + 일반 모델
+- X형 (계획서 5절, 기본): 역관계가 데이터에 별도 관계로 들어 있음(원논문 *-with-inverse 방식, 예: CtD_inv) +
+       일반 모델. 정방향·역방향 트리플 모두에 head 3 / tail 110 음성이 적용된다.
+- R형 (계획서 밖): 정방향만 있는 데이터 + model: reciprocal_relations_model
+       우리 역관계 번호(r + 23) → LibKGE 번호(LibKGE의 r 번호 + LibKGE 관계 수).
+       LibKGE는 s 자리 오염을 score(o, r_inv, s')로 계산하므로 CtD_inv가 보는 약물 대체 음성은 num_samples.s(3)개뿐이다.
+       계획서 5절과 다르므로 check_sampling이 막는다 (user.allow_nonplan_sampling: true면 경고 + sampling_verified=False).
 - 역관계가 없는 일반 모델: num_relations = 23 → adapter의 inverse 가드가 ValueError를 낸다
 
 주의
 - LibKGE 체크포인트에는 개체·관계 번호표가 없다. 학습 때 쓴 LibKGE 데이터 폴더(config의 dataset.name)가
-  평가 시점에도 같은 경로에 있어야 한다.
+  평가 시점에도 같은 경로에 있어야 한다. 번호 순서가 다른 폴더를 쓰면 임베딩이 조용히 뒤섞이므로,
+  libkge_job이 검증 trace에 entity_ids.del·relation_ids.del의 sha256을 남기고(체크포인트의 valid_trace에 저장),
+  체크포인트를 읽을 때 지금 데이터 폴더의 파일과 대조한다. 다르면 ValueError, 기록이 없으면 id_map_verified=False.
 - 외부 id(entity_ids.del / relation_ids.del 두 번째 열)는 우리 정수 번호 또는 이름
   (예: Compound::DB00945, CtD) 중 한 가지 형식이어야 한다. 자동 판별한다.
 """
@@ -27,6 +32,9 @@ import ranking  # noqa: E402
 import run_eval  # noqa: E402
 
 N_ORIGINAL_RELATIONS = 23
+PLAN_NUM_SAMPLES = {"s": 3, "p": 0, "o": 110}  # 계획서 6절: head 3, tail 110, 관계 대체 없음
+ALLOW_NONPLAN_KEY = "user.allow_nonplan_sampling"
+ID_MAP_KEYS = ("entity_ids", "relation_ids")
 AUTO_SUFFIXES = ("_inv", "_inverse", "_reciprocal", "_rev", "_reverse", "-inv", "-inverse")
 
 
@@ -81,6 +89,73 @@ def _match_inverse(leftover, base_ext, inverse, ctd_id):
                      "inverse='<접미사>'로 지정하라.")
 
 
+def _file_sha256(path):
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for chunk in iter(lambda: f.read(1 << 20), b""):
+            h.update(chunk)
+    return h.hexdigest()
+
+
+def id_map_hashes(dataset):
+    """LibKGE 데이터 폴더의 번호표 파일 sha256: {"entity_ids_sha256", "relation_ids_sha256"}."""
+    out = {}
+    for key in ID_MAP_KEYS:
+        name = dataset.config.get(f"dataset.files.{key}.filename")
+        out[f"{key}_sha256"] = _file_sha256(Path(dataset.folder) / name)
+    return out
+
+
+def check_id_maps(checkpoint, dataset):
+    """체크포인트 valid_trace에 남은 학습 때 번호표 sha256과 지금 데이터 폴더의 파일을 대조.
+
+    반환: True(일치) / False(학습 때 기록이 없음: libkge_job 없이 학습했거나 첫 검증 전 체크포인트).
+    다르면 ValueError (번호 순서가 다른 폴더 → 임베딩이 조용히 뒤섞이는 경우).
+    """
+    recorded = None
+    for entry in reversed(checkpoint.get("valid_trace") or []):
+        if all(f"{k}_sha256" in entry for k in ID_MAP_KEYS):
+            recorded = {f"{k}_sha256": entry[f"{k}_sha256"] for k in ID_MAP_KEYS}
+            break
+    if recorded is None:
+        return False
+    now = id_map_hashes(dataset)
+    bad = [k for k in recorded if recorded[k] != now[k]]
+    if bad:
+        raise ValueError(f"LibKGE 데이터 폴더 {dataset.folder}의 번호표가 학습 때와 다르다 ({bad}). "
+                         "번호 순서가 다르면 임베딩이 다른 개체에 붙는다. 학습 때의 데이터 폴더를 쓰라")
+    return True
+
+
+def resolved_num_samples(config):
+    """LibKGE가 실제로 쓰는 slot별 음성 수 (kge/util/sampler.py: s·o가 -1이면 서로 복사, p가 -1이면 0)."""
+    ns = {k: int(config.get(f"negative_sampling.num_samples.{k}")) for k in ("s", "p", "o")}
+    out = dict(ns)
+    for slot, copy_from in (("s", "o"), ("p", None), ("o", "s")):
+        if ns[slot] < 0:
+            out[slot] = ns[copy_from] if copy_from is not None and ns[copy_from] > 0 else 0
+    return out
+
+
+def plan_sampling_problems(config, inverse_mode=None):
+    """계획서 5·6절과 다른 학습 설정 목록 (역관계 방식, num_samples). inverse_mode를 모르면(학습 전) 모델 이름만 본다."""
+    problems = []
+    if config.get("model") == "reciprocal_relations_model" or inverse_mode == "R":
+        problems.append("R형(reciprocal_relations_model): 역관계 트리플을 데이터에 넣지 않아 CtD_inv의 약물 대체 음성이 "
+                        "num_samples.s개뿐이다 (계획서 5절은 역방향 트리플에도 tail 110). X형(역관계를 데이터에 넣고 "
+                        "일반 모델)을 쓰라")
+    elif inverse_mode is not None and inverse_mode != "X":
+        problems.append(f"역관계 방식 {inverse_mode}: 계획서 5절은 역관계 트리플을 학습에 넣는다(X형)")
+    ns = resolved_num_samples(config)
+    if ns != PLAN_NUM_SAMPLES:
+        problems.append(f"num_samples {ns} != 계획서 6절 {PLAN_NUM_SAMPLES} (head 3, tail 110, 관계 대체 없음)")
+    return problems
+
+
+def allow_nonplan_sampling(config):
+    return config.exists(ALLOW_NONPLAN_KEY) and bool(config.get(ALLOW_NONPLAN_KEY))
+
+
 class LibKGEModel:
     """LibKGE 모델을 평가 규약(num_relations / entity_representations / score_with / eval / train /
     training)에 맞춰 감싼다.
@@ -115,6 +190,7 @@ class LibKGEModel:
             ds_config.log_folder = self._tmp.name
             dataset = Dataset.create(ds_config, preload_data=False, folder=dataset_dir)
         kge = KgeModel.create_from(checkpoint, dataset=dataset, use_tmp_log_folder=False)  # eval()까지 한다
+        self.id_map_verified = check_id_maps(checkpoint, kge.dataset)
         self._setup(kge, splits_dir, inverse)
         self.device = device
 
@@ -125,6 +201,7 @@ class LibKGEModel:
         self.checkpoint_path = None
         self._tmp = None
         self._finalizer = None
+        self.id_map_verified = None  # 메모리 속 모델: 학습 데이터 그대로 (대조 대상 없음)
         self._setup(kge_model, splits_dir, inverse)
         self.device = kge_model.config.get("job.device")
         return self
@@ -164,7 +241,8 @@ class LibKGEModel:
 
         # 관계
         rel_to_id, n_rel = _our_relations(splits_dir)
-        assert n_rel == N_ORIGINAL_RELATIONS, n_rel
+        if n_rel != N_ORIGINAL_RELATIONS:
+            raise ValueError(f"relations.tsv 관계 수 {n_rel} != {N_ORIGINAL_RELATIONS}")
         rel_ext = list(ds.relation_ids())
         self.inverse_suffix = None
         self.inverse_rule = None
@@ -262,7 +340,7 @@ class LibKGEModel:
                 "inverse_mode": self.inverse_mode, "inverse_suffix": self.inverse_suffix,
                 "inverse_rule": self.inverse_rule,
                 "num_relations": self.num_relations, "libkge_model": self.libkge_model,
-                "n_missing_entities": len(self.missing_entities)}
+                "n_missing_entities": len(self.missing_entities), "id_map_verified": self.id_map_verified}
 
 
 def _triple_set(arr):
@@ -325,13 +403,7 @@ def check_against_split(wrapper, splits_dir, fold, condition):
     return out
 
 
-def _sha256(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
+_sha256 = _file_sha256
 
 PURE_UNIFORM_CONDITIONS = ("A", "B")
 
@@ -346,8 +418,12 @@ def check_sampling(wrapper, splits_dir, fold, condition):
     - train.type이 negative_sampling이 아니면(KvsAll, 1vsAll 등) ValueError (계획서 2×2 설계의 전제).
     - 학습 중 음성 필터링이 켜져 있으면 ValueError (계획서 6절). 학습 설정에 user.allow_negative_filtering: true가
       있을 때만 경고로 낮추고 결과에 기록한다.
+    - 역관계 방식이 X형이 아니거나(R형 등, 계획서 5절) num_samples가 head 3 / tail 110 / 관계 0이 아니면
+      (계획서 6절, LibKGE 기본값 o=-1은 s와 같아진다) ValueError. user.allow_nonplan_sampling: true면 경고로 낮추고
+      sampling_verified=False, 이유는 nonplan_sampling에 남긴다.
     - negative_sampling이지만 순정 uniform이 아닌 설정(커스텀 학습 job, frequency 등)은 팀 규약이 없으므로
       경고와 함께 기록만, sampling_verified=False.
+    - 반환값의 sampling_signature(train_type, 역관계 방식, num_samples, filtering)는 aggregate가 조건 간에 같은지 본다.
     """
     import warnings
 
@@ -365,7 +441,10 @@ def check_sampling(wrapper, splits_dir, fold, condition):
         if config.exists("user.allow_negative_filtering") else False
     out = {"train_type": train_type, "train_class": train_class, "pure_uniform": pure,
            "negative_sampling": ns_block, "filtering_off": not any(filtering.values()),
-           "allow_negative_filtering": allow_filtering}
+           "allow_negative_filtering": allow_filtering,
+           "sampling_signature": {"train_type": train_type, "inverse_mode": wrapper.inverse_mode,
+                                  "num_samples": resolved_num_samples(config),
+                                  "filtering": {k: bool(v) for k, v in filtering.items()}}}
     if train_type != "negative_sampling":
         raise ValueError(f"train.type={train_type}: 계획서 2×2 설계는 negative sampling 전제, "
                          "train.type: negative_sampling 필요")
@@ -374,6 +453,16 @@ def check_sampling(wrapper, splits_dir, fold, condition):
         if not allow_filtering:
             raise ValueError(msg + ". 의도한 것이면 학습 설정 user.allow_negative_filtering: true")
         warnings.warn(msg + " — user.allow_negative_filtering: true라 경고만 한다")
+
+    problems = plan_sampling_problems(config, wrapper.inverse_mode)
+    out["nonplan_sampling"] = problems
+    out["allow_nonplan_sampling"] = allow_nonplan_sampling(config)
+    if problems:
+        msg = "음성 샘플링 설정이 계획서와 다르다:\n- " + "\n- ".join(problems)
+        if not out["allow_nonplan_sampling"]:
+            raise ValueError(msg + f"\n의도한 것(예: 빠른 테스트)이면 학습 설정 {ALLOW_NONPLAN_KEY}: true "
+                             "(결과는 sampling_verified=false로 남고 집계 보고서에 경고가 나온다)")
+        warnings.warn(msg + f" — {ALLOW_NONPLAN_KEY}: true라 경고만 한다 (sampling_verified=False)")
 
     if not pure:
         warnings.warn(f"순정 LibKGE uniform이 아니다 (train.type={train_type}, class={train_class}, "
@@ -394,7 +483,7 @@ def check_sampling(wrapper, splits_dir, fold, condition):
             f"순정 uniform은 LibKGE 데이터셋의 모든 개체를 오답으로 뽑는데, 그 개체 집합이 조건 {condition}의 "
             f"{variant}/neg_pool_U.txt와 다르다: 데이터셋에만 {len(extra)}개(예: {extra[:3]}; 그 조건 학습 그래프의 "
             f"고립 노드나 다른 그래프 노드가 오답으로 뽑혔다는 뜻), neg_pool_U에만 {len(lack)}개(예: {lack[:3]})")
-    out["sampling_verified"] = True
+    out["sampling_verified"] = not problems
     out["n_negative_pool"] = len(pool)
     return out
 
@@ -402,7 +491,8 @@ def check_sampling(wrapper, splits_dir, fold, condition):
 def evaluate_checkpoint(checkpoint_path, model_name, splits_dir, fold, condition, seed, split, out_dir,
                         direction="inverse", overwrite=False, inverse="auto", device="cpu", dataset_dir=None):
     """check_against_split·check_sampling을 통과한 뒤 run_eval.evaluate_model.
-    meta.json에 체크포인트 정보, negative_sampling 블록, sampling_verified를 덧붙인다."""
+    meta.json에 체크포인트 정보, negative_sampling 블록, sampling_verified, sampling_signature,
+    id_map_verified(번호표 대조)를 덧붙인다."""
     with LibKGEModel(checkpoint_path, splits_dir, inverse=inverse, device=device, dataset_dir=dataset_dir) as wrapper:
         check = check_against_split(wrapper, splits_dir, fold, condition)
         sampling = check_sampling(wrapper, splits_dir, fold, condition)
@@ -412,6 +502,9 @@ def evaluate_checkpoint(checkpoint_path, model_name, splits_dir, fold, condition
                  "libkge_check": check,
                  "negative_sampling": sampling["negative_sampling"],
                  "sampling_verified": sampling["sampling_verified"],
-                 "sampling_check": {k: v for k, v in sampling.items() if k != "negative_sampling"}}
+                 "sampling_signature": sampling["sampling_signature"],
+                 "id_map_verified": wrapper.id_map_verified,
+                 "sampling_check": {k: v for k, v in sampling.items()
+                                    if k not in ("negative_sampling", "sampling_signature")}}
         return run_eval.evaluate_model(wrapper, model_name, splits_dir, fold, condition, seed, split, out_dir,
                                        direction=direction, overwrite=overwrite, extra_meta=extra)

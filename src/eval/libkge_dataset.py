@@ -3,8 +3,10 @@
 사용: python src/eval/libkge_dataset.py --splits-dir splits --fold 1 --condition A --out data/libkge/fold1-A
 
 규칙 (libkge_adapter.check_against_split·check_sampling을 통과하도록):
-- train.del = 그 조건 학습 그래프(splits/fold{k}/{keep|remove}/train.tsv) 정방향 전부. 역관계는 넣지 않는다
-  (R형: model: reciprocal_relations_model). --with-inverse면 "<관계 이름>_inv"로 넣는다 (X형, 일반 모델).
+- train.del = 그 조건 학습 그래프(splits/fold{k}/{keep|remove}/train.tsv) 정방향 전부 + 역관계 트리플
+  "<관계 이름>_inv" (X형, 계획서 5절, 기본). 설정에는 일반 모델(model: distmult 등)을 쓴다.
+  --reciprocal이면 역관계를 넣지 않는다 (R형, 계획서 밖: CtD_inv의 약물 대체 음성이 3개뿐이라
+  check_sampling이 막는다. 빠른 테스트용으로만, user.allow_nonplan_sampling: true와 함께).
 - entity_ids = 그 학습 그래프에 연결된 노드만 (= neg_pool_U.txt). 순정 uniform은 데이터셋의 모든 개체에서
   오답을 뽑으므로, 고립 노드를 넣으면 조건 A/B의 오답 후보가 달라진다.
 - valid.del·test.del = 그 fold의 CtD 중 두 개체가 모두 데이터셋에 있는 쌍. remove(B·D)에서는 유전자 제거로
@@ -26,20 +28,23 @@ REPO = Path(__file__).resolve().parents[2]
 N_REL = 23
 
 
-def build(splits_dir, fold, condition, out, id_format="name", with_inverse=False):
+def build(splits_dir, fold, condition, out, id_format="name", with_inverse=True):
     """데이터셋 폴더를 만들고 {개수} 를 돌려준다. out이 이미 있으면 FileExistsError."""
     splits_dir, out = Path(splits_dir), Path(out)
     if out.exists():
         raise FileExistsError(f"이미 있다: {out}")
-    assert id_format in ("name", "index"), id_format
+    if id_format not in ("name", "index"):
+        raise ValueError(f"id_format은 name 또는 index: {id_format}")
     variant = adapter.graph_variant(splits_dir, condition)
     fd = splits_dir / f"fold{fold}"
     train = [tuple(map(int, r)) for r in ranking.read_tsv(fd / variant / "train.tsv")]
     ents = sorted({x for h, _r, t in train for x in (h, t)})
-    assert set(ents) == ranking.read_ids(fd / variant / "neg_pool_U.txt")
+    if set(ents) != ranking.read_ids(fd / variant / "neg_pool_U.txt"):
+        raise ValueError(f"{fd / variant}: 학습 그래프 연결 노드 != neg_pool_U.txt")
     ent_name = {int(i): n for i, n, _k in ranking.read_tsv(splits_dir / "entities.tsv")}
     rel_name = {int(i): n for i, n in ranking.read_tsv(splits_dir / "relations.tsv")}
-    assert len(rel_name) == N_REL
+    if len(rel_name) != N_REL:
+        raise ValueError(f"relations.tsv 관계 수 {len(rel_name)} != {N_REL}")
 
     rels = list(range(N_REL)) + (list(range(N_REL, 2 * N_REL)) if with_inverse else [])
 
@@ -80,9 +85,10 @@ def main(argv=None):
     ap.add_argument("--condition", required=True, choices=adapter.CONDITIONS)
     ap.add_argument("--out", required=True)
     ap.add_argument("--id-format", default="name", choices=("name", "index"))
-    ap.add_argument("--with-inverse", action="store_true", help="역관계를 <이름>_inv 관계로 넣는다 (X형)")
+    ap.add_argument("--reciprocal", action="store_true",
+                    help="역관계를 넣지 않는다 (R형, 계획서 밖. 기본은 역관계를 <이름>_inv 관계로 넣는 X형)")
     args = ap.parse_args(argv)
-    counts = build(args.splits_dir, args.fold, args.condition, args.out, args.id_format, args.with_inverse)
+    counts = build(args.splits_dir, args.fold, args.condition, args.out, args.id_format, not args.reciprocal)
     print(f"{args.out}: {counts}")
 
 

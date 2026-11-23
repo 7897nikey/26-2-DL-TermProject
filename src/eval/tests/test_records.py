@@ -81,9 +81,9 @@ def test_hand_computed_fake_task():
 
 
 def test_meta_and_score_checks():
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="meta에 없는 키"):
         records.rank_queries(fake_model, FAKE_TASK, {"model": "x"})
-    with pytest.raises(AssertionError):
+    with pytest.raises(ValueError, match="NaN"):
         records.rank_queries(lambda d, c: np.full((len(d), len(c)), np.nan), FAKE_TASK, meta())
 
 
@@ -203,7 +203,7 @@ def test_summarize_rejects_mixed_runs():
     recs = records.rank_queries(fake_model, FAKE_TASK, meta(seed=0))
     for key, val in (("model", "other"), ("condition", "B"), ("seed", 1), ("split", "valid")):
         other = [{**r, key: val} for r in recs]
-        with pytest.raises(AssertionError):
+        with pytest.raises(ValueError, match="섞여"):
             records.summarize(recs + other)
 
 

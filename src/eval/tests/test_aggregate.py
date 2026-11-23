@@ -42,9 +42,14 @@ STRUCT = _structure() if (SPLITS / "manifest.json").exists() else None
 SHA = hashlib.sha256((SPLITS / "manifest.json").read_bytes()).hexdigest() if STRUCT else None
 
 
+FAKE_SIGNATURE = {"train_type": "negative_sampling", "inverse_mode": "X", "num_samples": {"s": 3, "p": 0, "o": 110},
+                  "filtering": {"s": False, "p": False, "o": False}}
+
+
 def make_fake(out_dir, rr_fn, conditions=("A", "B", "C", "D"), seeds=(0, 1, 2), meta_fn=None, records_fn=None,
-              folds=(1, 2, 3, 4, 5)):
-    """rr_fn(cond, seed, fold, setting, disease, drug) -> rr 로 가짜 결과 파일을 만든다."""
+              folds=(1, 2, 3, 4, 5), signature=FAKE_SIGNATURE):
+    """rr_fn(cond, seed, fold, setting, disease, drug) -> rr 로 가짜 결과 파일을 만든다.
+    signature: meta의 sampling_signature (None이면 넣지 않는다)."""
     for cond in conditions:
         for fold in folds:
             for seed in seeds:
@@ -64,6 +69,8 @@ def make_fake(out_dir, rr_fn, conditions=("A", "B", "C", "D"), seeds=(0, 1, 2), 
                                          "zero_isolated": True, "n_isolated_compound": 14, "n_isolated_disease": 1},
                         "summary": records.summarize(recs) if recs else {}, "manifest_sha256": SHA,
                         "git_commit": "abc", "git_dirty": False}
+                if signature is not None:
+                    meta["sampling_signature"] = signature
                 if meta_fn:
                     meta = meta_fn(cond, seed, fold, meta)
                 path.with_suffix(".meta.json").write_text(json.dumps(run_eval._nan_to_none(meta)), encoding="utf-8")

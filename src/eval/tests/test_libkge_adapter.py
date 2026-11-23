@@ -46,7 +46,7 @@ def write_config(path, dataset_dir, reciprocal, epochs):
     c = TRAIN_CFG
     path.write_text(_data.base_config(dataset_dir, reciprocal, epochs, batch_size=c["batch_size"], lr=c["lr"],
                                       dim=c["dim"], num_samples=c["num_samples"]) +
-                    "train.checkpoint.every: 1\nvalid.every: 0\n", encoding="utf-8")
+                    "train.checkpoint.every: 1\nvalid.every: 0\n" + _data.ALLOW_NONPLAN_LINE, encoding="utf-8")
 
 
 @pytest.fixture(scope="session")
@@ -186,8 +186,14 @@ def test_evaluate_checkpoint(runs, tmp_path):
     assert records.summarize(records.read_records(tsv)) == summary == meta["summary"]
     assert set(meta) == set(run_eval.META_KEYS) | {"checkpoint_path", "checkpoint_sha256", "libkge_model",
                                                     "libkge_check", "negative_sampling", "sampling_verified",
-                                                    "sampling_check"}
-    assert meta["sampling_verified"] is True and meta["negative_sampling"]["sampling_type"] == "uniform"
+                                                    "sampling_check", "sampling_signature", "id_map_verified"}
+    # R형·num_samples 10은 계획서 밖 (allow_nonplan_sampling) → 평가는 되지만 verified=False, 이유가 남는다
+    assert meta["sampling_verified"] is False and meta["negative_sampling"]["sampling_type"] == "uniform"
+    assert any("R형" in p for p in meta["sampling_check"]["nonplan_sampling"])
+    assert meta["sampling_signature"] == {"train_type": "negative_sampling", "inverse_mode": "R",
+                                          "num_samples": {"s": 10, "p": 0, "o": 10},
+                                          "filtering": {"s": False, "p": False, "o": False}}
+    assert meta["id_map_verified"] is False  # valid.every 0 → 학습 때 번호표 기록이 없다
     assert meta["checkpoint_path"] == str(ckpt.resolve())
     assert meta["libkge_model"] == "reciprocal_relations_model(distmult)"
     assert meta["libkge_check"]["inverse_mode"] == "R" and meta["libkge_check"]["entity_id_format"] == "index"
