@@ -366,6 +366,8 @@ def test_verdict_random_model_not_h1(dummy_out):
               f"seed별 {[round(v, 4) for v in e1['seed_variation_micro']['stats'][k]['values'].values()]}, "
               f"판정 {e1['verdicts'][k]}")
     assert e1["verdicts"]["I"] != "H1 지지"
+    # 판정은 2단계 구간 기준: 무작위 모델에서 세 대비 모두 불확정 (7단계 규칙은 ΔU를 "반대 방향"으로 잘못 판정했다)
+    assert e1["verdicts"] == {"dU": "불확정", "dT": "불확정", "I": "불확정"}
 
 
 def test_verdict_constant_is_h1(tmp_path):

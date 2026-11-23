@@ -277,7 +277,7 @@ def _intervals(samples, level):
 
 
 def bootstrap(oof, n_boot=10000, seed=0, level=0.95):
-    """질병 단위 bootstrap (seed 평균 rr 고정). 판정에 쓰는 구간."""
+    """질병 단위 bootstrap (seed 평균 rr 고정). 계획서 7절대로 보고하지만 학습 변동을 반영하지 않아 판정에는 쓰지 않는다."""
     diseases, conds, S, n = disease_sums(oof)
     mrr = bootstrap_mrr(bootstrap_counts(len(diseases), n_boot, seed), S, n)
     samples = contrasts({c: mrr[:, k] for k, c in enumerate(conds)})
@@ -306,7 +306,7 @@ def two_stage_mrr(w, c, S_seed, n):
 
 
 def two_stage_bootstrap(oof, n_boot=10000, seed=0, level=0.95):
-    """seed·질병 2단계 bootstrap (보조, 학습 변동 근사). 모든 조건에 같은 seed·질병 표본."""
+    """seed·질병 2단계 bootstrap (학습 변동 근사). 판정(verdict)에 쓰는 구간. 모든 조건에 같은 seed·질병 표본."""
     seeds = list(next(iter(oof["rr_by_seed"].values())))
     conds = list(oof["rr_by_seed"])
     per_seed = []
@@ -337,14 +337,14 @@ def seed_variation(oof):
 
 # 판정 -------------------------------------------------------------------------
 VERDICT_TARGETS = ("I", "dU", "dT")
-RULE_TEXT = ("판정 규칙: 질병 bootstrap 95% 구간의 하한 > 0 이고 seed별 값이 모두 > 0 이면 \"H1 지지\"(I) / "
-             "\"양의 효과\"(ΔU, ΔT), 상한 < 0 이고 seed별 값이 모두 < 0 이면 \"반대 방향\", 그 외는 \"불확정\". "
-             "질병 bootstrap은 학습 변동을 반영하지 않으므로 seed 일관성을 함께 요구한다. "
-             "seed·질병 2단계 bootstrap 구간은 함께 표시만 하고 판정에 쓰지 않는다.")
+RULE_TEXT = ("판정 규칙: seed·질병 2단계 bootstrap 95% 구간의 하한 > 0 이고 seed별 값이 모두 > 0 이면 "
+             "\"H1 지지\"(I) / \"양의 효과\"(ΔU, ΔT), 상한 < 0 이고 seed별 값이 모두 < 0 이면 \"반대 방향\", "
+             "그 외는 \"불확정\". 질병 단독 bootstrap 구간은 계획서 7절대로 보고하지만 학습 변동을 반영하지 않으므로 "
+             "판정에 쓰지 않는다.")
 
 
 def verdict(name, interval, seed_values):
-    """name ∈ {I, dU, dT}. interval: 질병 bootstrap {lo, hi}, seed_values: seed별 값 목록."""
+    """name ∈ {I, dU, dT}. interval: seed·질병 2단계 bootstrap {lo, hi}, seed_values: seed별 값 목록."""
     if interval["lo"] > 0 and all(v > 0 for v in seed_values):
         return "H1 지지" if name == "I" else "양의 효과"
     if interval["hi"] < 0 and all(v < 0 for v in seed_values):
@@ -393,7 +393,7 @@ def summarize_model(out_dir, model, settings=SETTINGS, split="test", splits_dir=
         for name in VERDICT_TARGETS:
             if name in dm:
                 verdicts[name] = "예비" if preliminary else verdict(
-                    name, boot["intervals"][name], list(sv["stats"][name]["values"].values()))
+                    name, boot2["intervals"][name], list(sv["stats"][name]["values"].values()))
         out["settings"][st] = {
             "n_pairs": len(oof["pairs"]), "evaluated_ratio": len(oof["pairs"]) / n_test,
             "conditions": pm, "contrasts_micro": dm, "contrasts_macro": contrasts({c: v["mrr_macro"]
@@ -449,9 +449,9 @@ def write_report(summary, path_md, path_json):
                      f"{_f(m['mean_rank'], 1)} |")
         b, b2 = s["bootstrap_micro"], s["two_stage_bootstrap_micro"]
         L += ["", f"- 질병 단위 bootstrap: 질병 {b['n_diseases']}개, {b['n_boot']}회, seed {b['seed']}, "
-              f"{b['level']:.0%} 백분위 구간. {BOOTSTRAP_NOTE}",
-              f"- {b2['label']}: 같은 {b2['n_boot']}회, 표시만 한다.", ""]
-        L += ["| 대비 | micro (점추정) | 질병 95% 구간 | 2단계 95% 구간 | macro (점추정) | seed별 micro | "
+              f"{b['level']:.0%} 백분위 구간. {BOOTSTRAP_NOTE} 판정에는 쓰지 않는다.",
+              f"- {b2['label']}: 같은 {b2['n_boot']}회. **판정은 이 구간과 seed별 부호로 내린다.**", ""]
+        L += ["| 대비 | micro (점추정) | 질병 95% 구간 | 2단계 95% 구간 (판정) | macro (점추정) | seed별 micro | "
               "seed 평균 ± sd | 판정 |", "|---|---:|---|---|---:|---|---|---|"]
         sv = s["seed_variation_micro"]["stats"]
         for k, v in s["contrasts_micro"].items():
