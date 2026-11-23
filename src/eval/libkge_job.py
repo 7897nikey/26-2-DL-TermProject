@@ -50,6 +50,15 @@ def check_plan_config(config):
         bad["valid.last"] = True
     if bad:
         raise ValueError(f"계획서 3절 검증 설정과 다르다: {bad}\n설정에 다음 줄을 넣어라:\n{REQUIRED_LINES}")
+    # 학습 시작 전에 막을 수 있는 샘플링 조건 (첫 검증 때 libkge_adapter.check_sampling이 다시 확인한다)
+    if config.get("train.type") != "negative_sampling":
+        raise ValueError(f"train.type={config.get('train.type')}: 계획서 2×2 설계는 negative sampling 전제, "
+                         "train.type: negative_sampling 필요")
+    filtering = {k: config.get(f"negative_sampling.filtering.{k}") for k in ("s", "p", "o")}
+    allow = config.exists("user.allow_negative_filtering") and bool(config.get("user.allow_negative_filtering"))
+    if any(filtering.values()) and not allow:
+        raise ValueError(f"학습 중 음성 필터링이 켜져 있다 {filtering} (계획서 6절: 학습 중 음성 필터링은 하지 않는다). "
+                         "의도한 것이면 user.allow_negative_filtering: true")
     for k in ("splits_dir", "fold", "condition"):
         if not config.exists(f"user.{k}"):
             raise ValueError(f"user.{k}가 없다. 설정의 user 블록에 splits_dir, fold, condition을 넣어라")

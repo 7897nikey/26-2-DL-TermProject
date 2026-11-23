@@ -343,8 +343,11 @@ def check_sampling(wrapper, splits_dir, fold, condition):
       데이터셋의 모든 개체에서 균등하게 뽑는다(kge/util/sampler.py KgeUniformSampler: torch.randint).
       → 조건 A/B만 가능하고, LibKGE 데이터셋 개체 집합 == 그 조건의 neg_pool_U.txt 여야 한다. 아니면 ValueError.
     - A_prime/C/D + 순정 uniform → ValueError (순정 샘플러로는 만들 수 없다).
-    - 그 밖의 설정(커스텀 샘플러·학습 job, frequency, 1vsAll/KvsAll 등)은 팀 규약이 없으므로 경고와 함께 기록만,
-      sampling_verified=False.
+    - train.type이 negative_sampling이 아니면(KvsAll, 1vsAll 등) ValueError (계획서 2×2 설계의 전제).
+    - 학습 중 음성 필터링이 켜져 있으면 ValueError (계획서 6절). 학습 설정에 user.allow_negative_filtering: true가
+      있을 때만 경고로 낮추고 결과에 기록한다.
+    - negative_sampling이지만 순정 uniform이 아닌 설정(커스텀 학습 job, frequency 등)은 팀 규약이 없으므로
+      경고와 함께 기록만, sampling_verified=False.
     """
     import warnings
 
@@ -358,10 +361,19 @@ def check_sampling(wrapper, splits_dir, fold, condition):
     pure = (train_type == "negative_sampling" and train_class == "TrainingJobNegativeSampling"
             and config.get("negative_sampling.sampling_type") == "uniform")
     filtering = {k: config.get(f"negative_sampling.filtering.{k}") for k in ("s", "p", "o")}
+    allow_filtering = bool(config.get("user.allow_negative_filtering")) \
+        if config.exists("user.allow_negative_filtering") else False
     out = {"train_type": train_type, "train_class": train_class, "pure_uniform": pure,
-           "negative_sampling": ns_block, "filtering_off": not any(filtering.values())}
+           "negative_sampling": ns_block, "filtering_off": not any(filtering.values()),
+           "allow_negative_filtering": allow_filtering}
+    if train_type != "negative_sampling":
+        raise ValueError(f"train.type={train_type}: 계획서 2×2 설계는 negative sampling 전제, "
+                         "train.type: negative_sampling 필요")
     if not out["filtering_off"]:
-        warnings.warn(f"학습 중 음성 필터링이 켜져 있다 {filtering} (계획서 6절: 필터링하지 않는다)")
+        msg = f"학습 중 음성 필터링이 켜져 있다 {filtering} (계획서 6절: 학습 중 음성 필터링은 하지 않는다)"
+        if not allow_filtering:
+            raise ValueError(msg + ". 의도한 것이면 학습 설정 user.allow_negative_filtering: true")
+        warnings.warn(msg + " — user.allow_negative_filtering: true라 경고만 한다")
 
     if not pure:
         warnings.warn(f"순정 LibKGE uniform이 아니다 (train.type={train_type}, class={train_class}, "

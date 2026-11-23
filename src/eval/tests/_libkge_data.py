@@ -114,3 +114,49 @@ def untrained_model(dataset_dir, model="distmult", dim=8, **options):
     c.load_options(opts)
     ds = Dataset.create(c, preload_data=False)
     return KgeModel.create(c, ds)
+
+
+def run_parallel(cmds, cwd, env=None, timeout=900):
+    """명령 여러 개를 동시에 띄우고 모두 끝날 때까지(전체 timeout 초 안에) 기다린다.
+
+    cmds: {이름: (명령 인자 목록, 로그 파일)}. 반환: {이름: 종료 코드}.
+    예외·시간 초과(subprocess.TimeoutExpired)가 나면 아직 살아 있는 자식은 프로세스 그룹째
+    종료(SIGTERM → 10초 뒤 SIGKILL)하고 예외를 그대로 올린다. 고아 프로세스를 남기지 않는다.
+    """
+    import os
+    import signal
+    import time
+
+    procs, logs = {}, []
+    deadline = time.monotonic() + timeout
+    try:
+        for name, (args, log_path) in cmds.items():
+            log = open(log_path, "w")
+            logs.append(log)
+            procs[name] = subprocess.Popen(args, cwd=cwd, env=env, stdout=log, stderr=subprocess.STDOUT,
+                                           start_new_session=True)  # 손자 프로세스까지 그룹째 정리
+        codes = {}
+        for name, p in procs.items():
+            codes[name] = p.wait(timeout=max(0.1, deadline - time.monotonic()))
+        return codes
+    finally:
+        for p in procs.values():
+            if p.poll() is None:
+                try:
+                    os.killpg(p.pid, signal.SIGTERM)
+                    p.wait(timeout=10)
+                except (ProcessLookupError, subprocess.TimeoutExpired):
+                    try:
+                        os.killpg(p.pid, signal.SIGKILL)
+                    except ProcessLookupError:
+                        pass
+                    p.wait()
+        for log in logs:
+            log.close()
+
+
+def run_kge_parallel(jobs, cwd, env=None, timeout=900):
+    """`kge start`를 동시에 띄운다. jobs: {이름: (설정 파일, 출력 폴더, 로그 파일)}. run_parallel 참고."""
+    cmds = {name: ([sys.executable, "-m", "kge.cli", "start", str(cfg), "--folder", str(folder)], log)
+            for name, (cfg, folder, log) in jobs.items()}
+    return run_parallel(cmds, cwd=cwd, env=env, timeout=timeout)

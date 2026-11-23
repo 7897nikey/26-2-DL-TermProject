@@ -59,18 +59,14 @@ def runs(tmp_path_factory):
           "leak": build_dataset(root / "dsLeak", "index", False, extra_train=[valid_pair], seed=2)}
     jobs = {"R": (ds["R"], True, EPOCHS_R), "X": (ds["X"], False, 1),
             "plain": (ds["R"], False, 1), "leak": (ds["leak"], True, 1)}
-    procs = {}
+    spec = {}
     for name, (d, recip, ep) in jobs.items():
         cfg = root / f"{name}.yaml"
         write_config(cfg, d, recip, ep)
-        log = open(root / f"{name}.log", "w")
-        procs[name] = (subprocess.Popen([sys.executable, "-m", "kge.cli", "start", str(cfg), "--folder",
-                                         str(root / f"run_{name}")], cwd=root, stdout=log,
-                                        stderr=subprocess.STDOUT), log)
-    for name, (p, log) in procs.items():
-        p.wait()
-        log.close()
-        assert p.returncode == 0, (root / f"{name}.log").read_text()[-2000:]
+        spec[name] = (cfg, root / f"run_{name}", root / f"{name}.log")
+    codes = _data.run_kge_parallel(spec, cwd=root)  # timeout·자식 정리 포함
+    for name, code in codes.items():
+        assert code == 0, (root / f"{name}.log").read_text()[-2000:]
     out = {name: root / f"run_{name}" for name in jobs}
     out["epochs"] = {name: ep for name, (_d, _r, ep) in jobs.items()}
     out["valid_pair"] = valid_pair

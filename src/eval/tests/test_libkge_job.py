@@ -78,18 +78,12 @@ def runs(tmp_path_factory):
     root = tmp_path_factory.mktemp("libkge_job")
     ds = _data.build_dataset(root / "dsA", "index", False, seed=3)
     env = dict(os.environ, PYTHONPATH=str(EVAL))  # LibKGE가 libkge_job과 libkge/plan_valid.yaml을 찾게
-    procs = {}
+    spec = {}
     for name, condition, epochs in (("main", "A", EPOCHS), ("wrongB", "B", 2)):
         cfg = root / f"{name}.yaml"
         cfg.write_text(plan_config(ds, condition, epochs), encoding="utf-8")
-        log = open(root / f"{name}.log", "w")
-        procs[name] = (subprocess.Popen([sys.executable, "-m", "kge.cli", "start", str(cfg), "--folder",
-                                         str(root / f"run_{name}")], cwd=root, env=env, stdout=log,
-                                        stderr=subprocess.STDOUT), log)
-    codes = {}
-    for name, (p, log) in procs.items():
-        codes[name] = p.wait()
-        log.close()
+        spec[name] = (cfg, root / f"run_{name}", root / f"{name}.log")
+    codes = _data.run_kge_parallel(spec, cwd=root, env=env)  # timeout·자식 정리 포함
     assert codes["main"] == 0, (root / "main.log").read_text()[-3000:]
     return {"root": root, "ds": ds, "main": root / "run_main", "wrongB": root / "run_wrongB",
             "codes": codes, "wrongB_log": (root / "wrongB.log").read_text()}
@@ -282,10 +276,50 @@ def test_from_model_shares_parameters(runs):
         w2.close()  # 체크포인트 없이 만든 것은 지울 임시 폴더가 없다
 
 
-def test_warning_filtering_on(runs):
+def test_sampling_filtering_and_train_type(runs):
+    # 학습 중 음성 필터링 → 에러 (계획서 6절)
     w = la.LibKGEModel.from_model(_data.untrained_model(runs["ds"], negative_sampling={
         "filtering": {"o": True}}), SPLITS)
-    with warnings.catch_warnings(record=True) as rec:
-        warnings.simplefilter("always")
+    with pytest.raises(ValueError, match="계획서 6절"):
+        la.check_sampling(w, SPLITS, FOLD, "A")
+    # user.allow_negative_filtering: true면 경고로 낮추고 기록
+    w = la.LibKGEModel.from_model(_data.untrained_model(runs["ds"], negative_sampling={
+        "filtering": {"o": True}}, user={"allow_negative_filtering": True}), SPLITS)
+    with pytest.warns(UserWarning, match="계획서 6절"):
         out = la.check_sampling(w, SPLITS, FOLD, "A")
-    assert out["filtering_off"] is False and any("계획서 6절" in str(r.message) for r in rec)
+    assert out["filtering_off"] is False and out["allow_negative_filtering"] is True
+    assert out["sampling_verified"] is True
+    # negative sampling이 아닌 학습 → 에러
+    for train_type in ("KvsAll", "1vsAll"):
+        w = la.LibKGEModel.from_model(_data.untrained_model(runs["ds"], train={"type": train_type}), SPLITS)
+        with pytest.raises(ValueError, match="train.type: negative_sampling 필요"):
+            la.check_sampling(w, SPLITS, FOLD, "A")
+
+
+def _plan_ok_config():
+    from kge import Config
+    c = Config()
+    for line in libkge_job.REQUIRED_LINES.splitlines():
+        k, v = line.split(": ", 1)
+        c.set(k, {"true": True, "false": False}.get(v, int(v) if v.isdigit() else
+                                                   float(v) if v.replace(".", "").isdigit() else v))
+    c.set("train.type", "negative_sampling")
+    c.set("train.max_epochs", 6)
+    c.set("user.splits_dir", str(SPLITS), create=True)
+    c.set("user.fold", 1, create=True)
+    c.set("user.condition", "A", create=True)
+    return c
+
+
+def test_plan_config_sampling_guards():
+    c = _plan_ok_config()
+    libkge_job.check_plan_config(c)  # 기준 설정은 통과
+    c.set("train.type", "KvsAll")
+    with pytest.raises(ValueError, match="train.type: negative_sampling 필요"):
+        libkge_job.check_plan_config(c)
+    c = _plan_ok_config()
+    c.set("negative_sampling.filtering.s", True)
+    with pytest.raises(ValueError, match="계획서 6절"):
+        libkge_job.check_plan_config(c)
+    c.set("user.allow_negative_filtering", True, create=True)
+    libkge_job.check_plan_config(c)
