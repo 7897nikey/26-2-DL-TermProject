@@ -281,6 +281,11 @@ evaluate_model(EmbeddingDistMult(model), "distmult", "splits", fold, condition, 
 - **필터**: 같은 질병의 다른 알려진 정답은 순위에서 뺀다. valid는 학습+검증 CtD(test는 보지 않음), test는 전체 CtD(`ctd_all.tsv`)로 필터한다.
 - **동점**: 순위 = 1 + (더 높은 경쟁 후보 수) + 0.5 × (같은 점수 경쟁 후보 수)이다(평균 순위).
 - **0 벡터**: 그 조건 학습 그래프에서 고립된 약물·질병의 표현을 0으로 바꾼다. E1 후보와 질의는 common이라 영향이 없고, E2·E3에만 영향이 있다. A′는 keep 그래프가 기준이다.
+  - 모델별 결과는 다르다(`tests/test_libkge_models.py`).
+    - 곱셈형(DistMult, ComplEx)에서는 고립 질병 쿼리의 약물 점수가 모두 0이라 동점이다.
+    - TransE에서는 score = −‖0 + r − c‖₁이라 약물마다 점수가 다르다(계획서 7절).
+    - 0 벡터 약물은 모두 −‖r‖₁로 같다.
+  - `entity_embedder.normalize`가 켜진 TransE(원논문 설정)에서도 0 벡터는 정규화하지 않는다. 계획서의 평가 정책 그대로다.
 - **주 지표**: E1 micro MRR이다. macro MRR(질병별 평균의 평균), hits@1/3/10, mean rank는 보조다.
 
 ---
@@ -427,7 +432,9 @@ conda run -n libkge python -m pytest -p no:cacheprovider src/eval/tests -q --run
   - 기본 실행의 LibKGE 학습 테스트는 빠르게 돌리려고 계획서 밖 설정(R형 또는 num_samples 10)을 `user.allow_nonplan_sampling: true`로 쓴다.
 
 - `-p no:cacheprovider`는 저장소에 `.pytest_cache`를 만들지 않으려고 주는 옵션이다.
-- LibKGE 테스트는 임시 폴더에 데이터셋을 만들고 작은 DistMult를 `kge start`로 학습한다. 자식 프로세스는 전체 시간 제한(900초) 안에서 기다리고, 예외가 나거나 시간을 넘기면 프로세스 그룹째 종료한다.
+- LibKGE 테스트는 임시 폴더에 데이터셋을 만들고 작은 DistMult를 `kge start`로 학습한다.
+  - `test_libkge_models.py`는 TransE(정규화 없음 / 원논문식 `entity_embedder.normalize` + dropout)와 ComplEx를 X형으로 학습한다.
+  - 래퍼 점수가 LibKGE 자체 `score_sp`와 같은지 대조한다(원본 대조). 자식 프로세스는 전체 시간 제한(900초) 안에서 기다리고, 예외가 나거나 시간을 넘기면 프로세스 그룹째 종료한다.
 
 ---
 
