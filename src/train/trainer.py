@@ -1,5 +1,5 @@
 import torch
-import torch.nn as nn
+import torch.nn.functional as F
 
 def train_one_epoch(
     model,
@@ -9,38 +9,34 @@ def train_one_epoch(
     device,
     sampling_type,
     neg_pool,
-    entity_to_type,
-    known_positives,
-    k
+    entity_to_type
 ):
     model.train()
 
     total_loss = 0.0
 
-    criterion = torch.nn.BCEWithLogitsLoss()
-
     for (positive_batch,) in train_loader:
-        negative_batch = negative_sampler(
-            positive_batch, 
-            sampling_type, 
-            neg_pool, 
-            entity_to_type, 
-            known_positives, 
-            k
+        positive_batch = positive_batch.to(device) 
+
+        # 오답이 두 묶음으로 나온다: 앞을 바꾼 것 (B, 3, 3), 뒤를 바꾼 것 (B, 110, 3)
+        head_neg, tail_neg = negative_sampler(
+            positive_batch,
+            sampling_type,
+            neg_pool,
+            entity_to_type
         )
 
-        positive_batch = positive_batch.to(device)
-        negative_batch = negative_batch.to(device)
+        B = positive_batch.size(0)
+        positive_scores = model(positive_batch).reshape(-1)                      # (B,)
+        # 모델은 (N, 3)을 받으므로 펼쳐서 점수를 낸 뒤 다시 (B, n) 표로 접는다
+        head_neg_scores = model(head_neg.reshape(-1, 3)).reshape(B, -1)          # (B, 3)
+        tail_neg_scores = model(tail_neg.reshape(-1, 3)).reshape(B, -1)          # (B, 110)
 
-        positive_scores = model(positive_batch).reshape(-1)
-        negative_scores = model(negative_batch).reshape(-1)
-        scores = torch.cat([positive_scores, negative_scores], dim=0)
+        labels = torch.zeros(B, dtype=torch.long, device=device)                 # 정답은 항상 0번 칸
+        head_scores = torch.cat([positive_scores.unsqueeze(1), head_neg_scores], dim=1)   # (B, 1 + 3)
+        tail_scores = torch.cat([positive_scores.unsqueeze(1), tail_neg_scores], dim=1)   # (B, 1 + 110)
 
-        positive_labels = torch.ones_like(positive_scores)
-        negative_labels = torch.zeros_like(negative_scores)
-        labels = torch.cat([positive_labels, negative_labels])
-
-        loss = criterion(scores, labels)
+        loss = F.cross_entropy(head_scores, labels) + F.cross_entropy(tail_scores, labels)
 
         optimizer.zero_grad()
         loss.backward()
@@ -49,5 +45,3 @@ def train_one_epoch(
         total_loss += loss.item()
 
     return total_loss / len(train_loader)
-
-
