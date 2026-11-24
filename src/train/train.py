@@ -10,13 +10,17 @@ variant = "keep"
 sampling_type = "U"
 pool_variant = None
 
-#테스트 실험 설정 값
+#실험 설정 값
 data_dir = "splits"
 fold = 1
-batch_size = 8
 num_epochs = 2
-learning_rate = 0.019739391547314692 #원 논문 재현 당시 사용한 설정값
-device = torch.device("cpu")
+# 임시값: 조건 A, fold 1 튜닝 결과 (11/17, 튜닝 담당). 평가 코드(E1) 기준으로 재튜닝 예정
+batch_size = 128
+embedding_dim = 128
+learning_rate = 0.464
+entity_dropout = 0.3385
+relation_dropout = 0.3427
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # GPU가 있으면 GPU, 없으면 CPU
 
 
 dataset = load_dataset(
@@ -52,6 +56,9 @@ entity_to_type = dataset["entity_to_type"]
 model = DummyModel(
     num_entities=dataset["num_entities"],
     num_relations=dataset["num_relations"], # 역관계 포함 46개 (원래 23 + 역관계 23)
+    embedding_dim=embedding_dim,
+    entity_dropout=entity_dropout,
+    relation_dropout=relation_dropout,
     ).to(device)
 
 
