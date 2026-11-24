@@ -10,14 +10,17 @@ variant = "keep"
 sampling_type = "U"
 pool_variant = None
 
-#테스트 실험 설정 값
+#실험 설정 값
 data_dir = "splits"
 fold = 1
-batch_size = 8
-k =1
 num_epochs = 2
-learning_rate = 0.019739391547314692 #원 논문 재현 당시 사용한 설정값
-device = torch.device("cpu")
+# 임시값: 조건 A, fold 1 튜닝 결과 (11/17, 튜닝 담당). 평가 코드(E1) 기준으로 재튜닝 예정
+batch_size = 128
+embedding_dim = 128
+learning_rate = 0.464
+entity_dropout = 0.3385
+relation_dropout = 0.3427
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # GPU가 있으면 GPU, 없으면 CPU
 
 
 dataset = load_dataset(
@@ -28,7 +31,7 @@ dataset = load_dataset(
     pool_variant 
 )
 
-train_triples = dataset["train_triples"][:32]
+train_triples = dataset["train_with_inverse"] # 역관계 포함 전체 (계획서 5절: 모든 모델이 역관계로 학습)
 
 train_loader = create_train_loader(
     train_triples,
@@ -41,14 +44,21 @@ if sampling_type == "T":
     type_pools = build_type_pools(neg_pool, dataset["entity_to_type"])
     neg_pool = type_pools
 
+# 상자를 처음에 한 번만 device로 옮긴다 (배치마다 옮기면 느림)
+if sampling_type == "T":
+    neg_pool = {entity_type: pool.to(device) for entity_type, pool in neg_pool.items()}
+else:
+    neg_pool = neg_pool.to(device)
+
 
 entity_to_type = dataset["entity_to_type"]
 
-known_positives = set(map(tuple,dataset["train_triples"].tolist())) #Set을 사용하는 이유는 Negative Sampling 과정에서 다음 검사를 빠르게 수행하기 위해서이다.
-
 model = DummyModel(
     num_entities=dataset["num_entities"],
-    num_relations=dataset["num_original_relations"], #R-GCN 논문에서는 inverse relation을 추가. 모델 구현시 num_relations으로 사용
+    num_relations=dataset["num_relations"], # 역관계 포함 46개 (원래 23 + 역관계 23)
+    embedding_dim=embedding_dim,
+    entity_dropout=entity_dropout,
+    relation_dropout=relation_dropout,
     ).to(device)
 
 
@@ -66,9 +76,7 @@ for epoch in range(num_epochs):
         device=device,
         sampling_type=sampling_type,
         neg_pool=neg_pool,
-        entity_to_type=entity_to_type,
-        known_positives=known_positives,
-        k=k
+        entity_to_type=entity_to_type
     )
 
 
