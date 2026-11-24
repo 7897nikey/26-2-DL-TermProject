@@ -1,0 +1,34 @@
+# 계획서 기준 학습 중 검증 (valid E1 micro MRR, 2 epoch마다, patience 3) — src/eval/libkge_job.py
+#
+# 사용법: 팀의 LibKGE 설정 파일에 아래 블록을 그대로 넣는다 (user 블록의 세 값만 실험에 맞게 바꾼다).
+#
+#   modules: [libkge_job]
+#   import: [libkge/plan_valid]          # 모델 yaml과 함께 쓰면 예: import: [distmult, libkge/plan_valid]
+#   eval.type: plan_e1_valid
+#   valid.split: valid
+#   valid.metric: e1_mrr_micro_valid
+#   valid.metric_max: true
+#   valid.every: 2
+#   valid.last: false
+#   valid.early_stopping.patience: 3
+#   valid.early_stopping.threshold.metric_value: 0.0
+#   train.checkpoint.every: 2            # select_checkpoint로 사후 검산하려면 검증 에폭 체크포인트가 다 있어야 한다
+#   train.checkpoint.keep: 0             # 0 = 지우지 않음 (디스크가 부족하면 3, 최고 체크포인트는 checkpoint_best.pt)
+#   user:
+#     splits_dir: /절대경로/26-2-DL-TermProject/splits
+#     fold: 1
+#     condition: A                       # A, A_prime, B, C, D
+#
+# 이 블록과 별도로 학습 설정은 계획서 5·6절 음성 샘플링이어야 한다 (어긋나면 job이 학습 시작 전에 에러):
+#   X형 데이터(libkge_dataset.py 기본, 역관계 <이름>_inv) + 일반 모델(model: distmult 등, reciprocal_relations_model 아님)
+#   negative_sampling.num_samples: {s: 3, p: 0, o: 110}
+#
+# 실행: PYTHONPATH가 src/eval을 가리켜야 LibKGE가 libkge_job 모듈과 이 파일을 찾는다.
+#   PYTHONPATH=/절대경로/26-2-DL-TermProject/src/eval kge start 설정.yaml
+#
+# 왜 위 줄들을 이 파일에 넣지 않았나: LibKGE의 import는 기본 설정에 이미 있는 키(eval.*, valid.* 등)를
+# 덮어쓰지 못한다 (kge/config.py Config._import: 이미 있는 키는 현재 값을 유지하고, eval.type처럼 기존 블록의
+# 키를 넣으면 KeyError). 그래서 이 파일은 새 키(job 클래스 이름)만 정의하고, 덮어쓰기 줄은 팀 설정에 직접 둔다.
+# 빠뜨리면 job이 학습 시작 전에 에러로 알려 준다 (libkge_job.check_plan_config).
+plan_e1_valid:
+  class_name: PlanE1ValidJob
