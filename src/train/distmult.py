@@ -1,7 +1,7 @@
 import torch
 import torch.nn as nn
 
-class DummyModel(nn.Module):
+class DistMult(nn.Module):
     def __init__(self, num_entities, num_relations, embedding_dim=32, entity_dropout=0.0, relation_dropout=0.0):
         super().__init__()
 

@@ -25,9 +25,9 @@ needs_torch = pytest.mark.skipif(adapter.torch is None, reason="torch 없음")
 
 def dummy(num_relations=46, seed=0, dim=32):
     import torch
-    from dummy_model import DummyModel
+    from distmult import DistMult
     torch.manual_seed(seed)
-    return DummyModel(num_entities=N_ENTITIES, num_relations=num_relations, embedding_dim=dim)
+    return DistMult(num_entities=N_ENTITIES, num_relations=num_relations, embedding_dim=dim)
 
 
 def meta(condition, fold=1, split="test"):
@@ -44,8 +44,8 @@ def test_relation_ids():
 @needs_torch
 def test_hand_computed_scores():
     import torch
-    from dummy_model import DummyModel
-    m = DummyModel(num_entities=4, num_relations=2, embedding_dim=3)
+    from distmult import DistMult
+    m = DistMult(num_entities=4, num_relations=2, embedding_dim=3)
     E = [[1., 2., 0.], [0., 1., -1.], [2., 0., 1.], [-1., 1., 3.]]
     R = [[1., 0.5, 2.], [3., -1., 1.]]
     with torch.no_grad():
@@ -136,7 +136,7 @@ def test_inverse_guard():
         adapter.make_score_fn(model, SPLITS, 1, "A")
     adapter.make_score_fn(model, SPLITS, 1, "A", direction="forward")  # forward는 자동 전환이 아니라 명시할 때만
     with pytest.raises(TypeError):
-        adapter.make_score_fn(dummy(), SPLITS, 1, "A")  # 감싸지 않은 DummyModel
+        adapter.make_score_fn(dummy(), SPLITS, 1, "A")  # 감싸지 않은 DistMult
 
 
 # 6. 방향 차이 --------------------------------------------------------------

@@ -2,18 +2,31 @@ import torch
 from dataset import load_dataset, create_train_loader
 from trainer import train_one_epoch
 from negative_sampling import build_type_pools, sample_negative_batch
-from dummy_model import DummyModel #모델 인코더 구현시 모델 변경
+from distmult import DistMult #모델 인코더 구현시 모델 변경
+import sys
+from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
+
+from adapter import EmbeddingDistMult
+from run_eval import validate, plan_early_stopping
 
 #실험 조건 설정
 variant = "keep"
 sampling_type = "U"
 pool_variant = None
+condition = "A"
+seed = 0
+
+torch.manual_seed(seed)
+if torch.cuda.is_available():
+    torch.cuda.manual_seed_all(seed)
 
 #실험 설정 값
 data_dir = "splits"
 fold = 1
 num_epochs = 2
+patience = 3
 # 임시값: 조건 A, fold 1 튜닝 결과 (11/17, 튜닝 담당). 평가 코드(E1) 기준으로 재튜닝 예정
 batch_size = 128
 embedding_dim = 128
@@ -31,7 +44,7 @@ dataset = load_dataset(
     pool_variant 
 )
 
-train_triples = dataset["train_with_inverse"] # 역관계 포함 전체 (계획서 5절: 모든 모델이 역관계로 학습)
+train_triples = dataset["train_with_inverse"] # 역관계 포함
 
 train_loader = create_train_loader(
     train_triples,
@@ -53,7 +66,7 @@ else:
 
 entity_to_type = dataset["entity_to_type"]
 
-model = DummyModel(
+model = DistMult(
     num_entities=dataset["num_entities"],
     num_relations=dataset["num_relations"], # 역관계 포함 46개 (원래 23 + 역관계 23)
     embedding_dim=embedding_dim,
@@ -61,11 +74,21 @@ model = DummyModel(
     relation_dropout=relation_dropout,
     ).to(device)
 
+eval_model = EmbeddingDistMult(model)
 
 optimizer = torch.optim.Adagrad( # 논문 재현 당시 사용한 Optimizer
     model.parameters(),       #업데이트 해야할 파라미터만 전달하기 위해 model이 아닌 model.parameters()를 전달
     lr = learning_rate
 )
+
+
+
+checkpoint_dir = Path("checkpoints/distmult") / condition
+checkpoint_dir.mkdir(parents=True, exist_ok=True)
+checkpoint_path = checkpoint_dir / f"fold{fold}_seed{seed}_best.pt"
+best_score = float("-inf")
+validation_scores = []
+best_epoch = None
 
 for epoch in range(num_epochs):
     train_loss = train_one_epoch(
@@ -81,3 +104,43 @@ for epoch in range(num_epochs):
 
 
     print(f"Epoch {epoch+1}: Loss = {train_loss:.4f}")
+
+    # 2 epoch마다 검증하고 E1 micro MRR이 가장 높은 모델을 저장한다.
+    if (epoch + 1) % 2 == 0:
+        valid_score, summary = validate(
+            eval_model, data_dir, fold, condition
+        )
+        print(f"Valid E1 MRR: {valid_score:.4f}")
+        validation_scores.append(valid_score)
+
+        if valid_score > best_score:
+            best_score = valid_score
+            best_epoch = epoch + 1
+            torch.save(
+                {
+                    "epoch": epoch + 1,
+                    "model_state_dict": model.state_dict(),
+                    "optimizer_state_dict": optimizer.state_dict(),
+                    "valid_score": valid_score,
+                },
+                checkpoint_path,
+            )
+            print(f"최고 모델 저장: {checkpoint_path}")
+
+        # 평가 모듈과 동일한 patience 판정 규칙을 사용한다.
+        _, _, stopped_early = plan_early_stopping(validation_scores, patience)
+        if stopped_early:
+            print(f"Early stopping: epoch {epoch + 1}, 최고 epoch {best_epoch}")
+            break
+
+# 이번 실행에서 저장한 최고 모델을 불러온다. 과거 실행 파일은 대신 읽지 않는다.
+if best_epoch is None:
+    raise RuntimeError("최고 checkpoint가 없습니다. num_epochs를 2 이상으로 설정하고 검증 점수를 확인하세요.")
+
+checkpoint = torch.load(checkpoint_path, map_location=device, weights_only=True)
+model.load_state_dict(checkpoint["model_state_dict"])
+model.eval()
+print(
+    f"최고 모델 로드: epoch {checkpoint['epoch']}, "
+    f"Valid E1 MRR {checkpoint['valid_score']:.4f}"
+)

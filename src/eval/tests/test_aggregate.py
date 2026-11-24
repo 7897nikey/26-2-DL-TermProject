@@ -326,13 +326,13 @@ def test_report_files(tmp_path):
     assert "I = ΔU − ΔT" in md and "A′ − A" in md and "질병 표본 변동만 반영한다" in md
 
 
-# 9. 끝까지 점검 (무작위 DummyModel) -------------------------------------------------
+# 9. 끝까지 점검 (무작위 DistMult) -------------------------------------------------
 @pytest.fixture(scope="module")
 def dummy_out(tmp_path_factory):
-    """무작위 초기화 DummyModel로 4개 조건 × 5 fold × seed 3개 evaluate_model(test) (6단계 9번과 같은 데이터)."""
+    """무작위 초기화 DistMult로 4개 조건 × 5 fold × seed 3개 evaluate_model(test) (6단계 9번과 같은 데이터)."""
     torch = pytest.importorskip("torch")
     import adapter
-    from dummy_model import DummyModel
+    from distmult import DistMult
 
     out = tmp_path_factory.mktemp("dummy") / "out"
     t0 = time.time()
@@ -340,7 +340,7 @@ def dummy_out(tmp_path_factory):
         for fold in range(1, 6):
             for seed in (0, 1, 2):
                 torch.manual_seed(1000 * seed + 10 * fold + ci)
-                model = adapter.EmbeddingDistMult(DummyModel(num_entities=47031, num_relations=46))
+                model = adapter.EmbeddingDistMult(DistMult(num_entities=47031, num_relations=46))
                 run_eval.evaluate_model(model, "dummy", SPLITS, fold, cond, seed, "test", out)
     return out, time.time() - t0
 

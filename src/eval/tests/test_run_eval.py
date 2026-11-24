@@ -34,9 +34,9 @@ pytestmark = [
 
 def dummy(num_relations=46, seed=0):
     import torch
-    from dummy_model import DummyModel
+    from distmult import DistMult
     torch.manual_seed(seed)
-    return DummyModel(num_entities=N_ENTITIES, num_relations=num_relations)
+    return DistMult(num_entities=N_ENTITIES, num_relations=num_relations)
 
 
 # 1. 파일 저장 -------------------------------------------------------------
@@ -117,7 +117,7 @@ EPOCHS, LR, K, BATCH = 100, 0.1, 10, 32
 def test_training_improves_validation():
     import torch
     from dataset import add_inverse_relations, create_train_loader
-    from dummy_model import DummyModel
+    from distmult import DistMult
     from negative_sampling import sample_negative_batch
     from trainer import train_one_epoch
 
@@ -132,7 +132,7 @@ def test_training_improves_validation():
     assert triples.shape == (906, 3) and set(triples[:, 1].tolist()) == {7, 30}
     pool = torch.tensor(sorted(ranking.read_ids(fd / "keep" / "neg_pool_U.txt")), dtype=torch.long)
 
-    model = DummyModel(num_entities=N_ENTITIES, num_relations=46)
+    model = DistMult(num_entities=N_ENTITIES, num_relations=46)
     wrapped = adapter.EmbeddingDistMult(model)
     before, s_before = run_eval.validate(wrapped, SPLITS, 1, "A")
 
