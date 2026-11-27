@@ -10,7 +10,7 @@ LibKGE는 eval.type의 `<type>.class_name`을 config의 modules 목록에서 찾
 kge/misc.py init_from), import한 yaml은 modules의 모듈 파일 폴더에서 찾는다(kge/config.py _import).
 그래서 PYTHONPATH에 src/eval을 넣고 modules: [libkge_job]으로 붙인다.
 
-job은 생성될 때(학습 시작 전) 계획서 3절 설정(2 epoch마다 검증, valid.last: false, patience 3, 지표 이름 등)과
+job은 생성될 때(학습 시작 전) 계획서 3절 설정(2 epoch마다 검증, valid.last: false, patience 10, 지표 이름 등)과
 계획서 5·6절 음성 샘플링(X형, num_samples head 3 / tail 110 / 관계 0)을 검사하고,
 첫 검증 때 check_against_split·check_sampling을 부른다. 어긋나면 예외 → LibKGE 학습이 멈춘다.
 검증 trace에는 LibKGE 데이터 폴더 번호표(entity_ids.del, relation_ids.del)의 sha256을 남긴다. 이 값은 체크포인트의
@@ -28,7 +28,7 @@ import run_eval  # noqa: E402
 
 METRIC = "e1_mrr_micro_valid"
 PLAN_EVERY = 2      # 계획서 3절
-PLAN_PATIENCE = 3   # 계획서 3절
+PLAN_PATIENCE = 10  # 계획서 3절 (원논문 3에서 변경: B 튜닝에서 3은 28~46에폭 조기 종료)
 JOB_KEY = "plan_e1_valid"
 
 REQUIRED_LINES = f"""\
