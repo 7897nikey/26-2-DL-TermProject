@@ -25,14 +25,16 @@ if torch.cuda.is_available():
 #실험 설정 값
 data_dir = "splits"
 fold = 1
-num_epochs = 2
-patience = 3
-# 임시값: 조건 A, fold 1 튜닝 결과 (11/17, 튜닝 담당). 평가 코드(E1) 기준으로 재튜닝 예정
+num_epochs = 200  # 계획서 3절 최대 에폭
+patience = 10     # 계획서 3절 (2 epoch마다 검증)
+# 공통 설정 (모든 조건 A, A', B, C, D 공통): 조건 B fold 1에서 valid E1 기준 튜닝 (11/27)
+# - lr {0.25, 0.464, 0.8} x dropout {0.2, 0.35}, seed 3개 평균 1위 (valid E1 0.226)
+# - 조건 A에서 정상 학습 확인: lr 0.8 → 0.172, lr 0.25 → 0.116 (fold 1, seed 0)
 batch_size = 128
 embedding_dim = 128
-learning_rate = 0.464
-entity_dropout = 0.3385
-relation_dropout = 0.3427
+learning_rate = 0.8
+entity_dropout = 0.35
+relation_dropout = 0.35
 device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # GPU가 있으면 GPU, 없으면 CPU
 
 

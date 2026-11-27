@@ -111,7 +111,7 @@ def run_eval_meta(fold):
 
 
 # 4. 학습 반영 점검 ------------------------------------------------------------
-EPOCHS, LR, K, BATCH = 100, 0.1, 10, 32
+EPOCHS, LR, BATCH = 100, 0.1, 32
 
 
 def test_training_improves_validation():
@@ -140,8 +140,8 @@ def test_training_improves_validation():
     opt = torch.optim.Adagrad(model.parameters(), lr=LR)
     for _ in range(EPOCHS):
         train_one_epoch(model=model, train_loader=loader, optimizer=opt, negative_sampler=sample_negative_batch,
-                        device=torch.device("cpu"), sampling_type="U", neg_pool=pool, entity_to_type=None,
-                        known_positives=set(), k=K)  # 계획서 6절: 학습 중 음성 필터링 없음
+                        device=torch.device("cpu"), sampling_type="U", neg_pool=pool,
+                        entity_to_type=None)  # 계획서 6절: head 3 / tail 110, 학습 중 음성 필터링 없음
     after, s_after = run_eval.validate(wrapped, SPLITS, 1, "A")
 
     print("\n학습 전", {k: v["mrr_micro"] for k, v in s_before.items()},
