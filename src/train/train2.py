@@ -95,11 +95,11 @@ model.set_graph(
     edge_type=train_triples[:, 1],
 )
 
-# TODO: adapter.py를 R-GCN용으로 수정해야 한다.
-# 단일 distMult : model.entity_embedding.weight를 사용한다.
+# adapter.py를 R-GCN + distmult용으로 수정.
+# 단일 distMult : model.entity_embedding.weight가 최종 표현
 # R-GCN + distmult : model.get_embeddings()의 (z,relation_weight)를 사용한다.
 
-eval_model = EmbeddingDistMult(model)
+eval_model = model
 
 # Optimizer
 optimizer = torch.optim.AdamW( # R-GCN + distmult형식에 적합한 optimizer로 변경
@@ -110,7 +110,7 @@ optimizer = torch.optim.AdamW( # R-GCN + distmult형식에 적합한 optimizer�
 
 
 
-checkpoint_dir = Path("checkpoints/distmult") / condition
+checkpoint_dir = Path("checkpoints/RGCN_distmult") / condition
 checkpoint_dir.mkdir(parents=True, exist_ok=True)
 checkpoint_path = checkpoint_dir / f"fold{fold}_seed{seed}_best.pt"
 best_score = float("-inf")

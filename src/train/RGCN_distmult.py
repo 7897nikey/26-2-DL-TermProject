@@ -4,14 +4,17 @@ import torch.nn.functional as F
 from torch_geometric.nn import RGCNConv
 
 
+# R-GCN encoder 구현
+
 class RGCNEncoder(nn.Module):
-    """엔티티 임베딩(입력 피처) -> R-GCN 레이어 -> 이웃 정보가 섞인 엔티티 표현 z."""
+    # entity embedding (input features) -> R-GCN 레이어 (conv) -> 이웃 정보가 섞인 엔티티 표현 z
 
     def __init__(self, num_entities, num_relations, embedding_dim=32,
                  num_layers=2, num_bases=None, dropout=0.0):
         super().__init__()
 
-        # 기존 DistMult의 entity_embedding이 여기로 이동: R-GCN의 0번째 레이어 입력
+        # 기존에 distmult가 수행하던 entity_embedding을 R-GCN이 수행 
+        # entity_embedding -> R-GCN의 input
         self.entity_embedding = nn.Embedding(num_entities, embedding_dim)
 
         # num_relations는 역관계 포함 개수 (46)
@@ -26,7 +29,7 @@ class RGCNEncoder(nn.Module):
         for i, conv in enumerate(self.convs):
             x = conv(x, edge_index, edge_type)
             if i < len(self.convs) - 1:                       # 마지막 레이어는 활성화 없이 출력
-                x = F.relu(x)
+                x = F.relu(x)                                 # ReLU로 non-linearity 추가
                 x = self.dropout(x)
         return x                                              # (num_entities, dim)
 
@@ -37,7 +40,7 @@ class RGCNDistMult(nn.Module):
                  num_layers=2, num_bases=None, encoder_dropout=0.0, edge_dropout=0.0):
         super().__init__()
 
-        # ---- encoder ----
+        # ---- encoder (R-GCN) ----
         self.encoder = RGCNEncoder(
             num_entities, num_relations, embedding_dim,
             num_layers=num_layers, num_bases=num_bases, dropout=encoder_dropout,
