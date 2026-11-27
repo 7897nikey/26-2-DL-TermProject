@@ -17,6 +17,7 @@ class RGCNEncoder(nn.Module):
         # 기존에 distmult가 수행하던 entity_embedding을 R-GCN이 수행 
         # entity_embedding -> R-GCN의 input
         self.entity_embedding = nn.Embedding(num_entities, embedding_dim)
+        
 
         # num_relations는 역관계 포함 개수 (46)
         self.convs = nn.ModuleList([
@@ -42,6 +43,8 @@ class RGCNDistMult(nn.Module):
                  num_layers=2, num_bases=None, encoder_dropout=0.0, edge_dropout=0.0):
         super().__init__()
 
+        self.num_relations = num_relations
+
         # ---- encoder (R-GCN) ----
         self.encoder = RGCNEncoder(
             num_entities, num_relations, embedding_dim,
@@ -50,6 +53,7 @@ class RGCNDistMult(nn.Module):
 
         # ---- decoder (DistMult) ----
         self.relation_embedding = nn.Embedding(num_relations, embedding_dim)
+        
 
         # 기존 DistMult와 동일: 단, 이제 인코더 출력 z를 input으로 사용
         self.entity_dropout = nn.Dropout(entity_dropout)
@@ -87,7 +91,8 @@ class RGCNDistMult(nn.Module):
         return (h * r * t).sum(dim=1)
 
     def forward(self, triples, z=None):
-        # z를 넘기면 재사용, 안 넘기면 그 자리에서 인코딩 (인코딩은 batch 당 한번으로 제한)
+        # z=None -> z를 넘기고 재사용, z!= None -> z를 넘기지 않고 그 자리에서 인코딩
+        # (인코딩은 batch 당 한번으로 제한)
         if z is None:
             z = self.encode()
         return self.decode(z, triples)

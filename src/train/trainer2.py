@@ -26,7 +26,7 @@ def train_one_epoch(
             entity_to_type
         )
 
-        # R-GCN encoder: batch당 한 번 인코딩. 정답/오답 점수 계산에 같은 z를 공유한다.
+        # R-GCN encoder: batch당 한 번 인코딩. 정답/오답 점수 계산에 같은 z를 공유 (동일한 entity embedding 사용)
         z = model.encode()
 
         B = positive_batch.size(0)
