@@ -5,10 +5,11 @@ from torch_geometric.nn import RGCNConv
 
 
 # R-GCN encoder 구현
-
 class RGCNEncoder(nn.Module):
-    # entity embedding (input features) -> R-GCN 레이어 (conv) -> 이웃 정보가 섞인 엔티티 표현 z
+    # input : entity_embedding (num_entities, dim) -> output : entity_embedding (num_entities, dim)
+    # entity embedding (input features) -> R-GCN layer (convolution) -> 이웃 정보에 영향을 받은 엔티티 표현 z
 
+    #hyperparameter : num_layer, num_bases, dropout
     def __init__(self, num_entities, num_relations, embedding_dim=32,
                  num_layers=2, num_bases=None, dropout=0.0):
         super().__init__()
@@ -24,6 +25,7 @@ class RGCNEncoder(nn.Module):
         ])
         self.dropout = nn.Dropout(dropout)
 
+    # entity_embedding에 relation weight에 따른 이웃 노드의 feature를 가중
     def forward(self, edge_index, edge_type):
         x = self.entity_embedding.weight                      # (num_entities, dim)
         for i, conv in enumerate(self.convs):
@@ -33,7 +35,7 @@ class RGCNEncoder(nn.Module):
                 x = self.dropout(x)
         return x                                              # (num_entities, dim)
 
-
+# encoder + decoder 구현
 class RGCNDistMult(nn.Module):
     def __init__(self, num_entities, num_relations, embedding_dim=32,
                  entity_dropout=0.0, relation_dropout=0.0,
@@ -49,7 +51,7 @@ class RGCNDistMult(nn.Module):
         # ---- decoder (DistMult) ----
         self.relation_embedding = nn.Embedding(num_relations, embedding_dim)
 
-        # 기존 DistMult와 동일: 단, 이제 인코더 출력 z에 적용
+        # 기존 DistMult와 동일: 단, 이제 인코더 출력 z를 input으로 사용
         self.entity_dropout = nn.Dropout(entity_dropout)
         self.relation_dropout = nn.Dropout(relation_dropout)
         self.edge_dropout = edge_dropout

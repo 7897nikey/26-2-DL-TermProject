@@ -1,6 +1,6 @@
 import torch
 from dataset import load_dataset, create_train_loader
-from trainer import train_one_epoch
+from trainer2 import train_one_epoch
 from negative_sampling import build_type_pools, sample_negative_batch
 from distmult import DistMult #모델 인코더 구현시 모델 변경
 import sys

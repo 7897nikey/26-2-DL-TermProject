@@ -2,7 +2,7 @@ import torch
 from dataset import load_dataset, create_train_loader
 from trainer import train_one_epoch
 from negative_sampling import build_type_pools, sample_negative_batch
-from rgcn_distmult import RGCNDistMult  # R-GCN 인코더 + DistMult 디코더
+from RGCN_distmult import RGCNDistMult  # R-GCN 인코더 + DistMult 디코더 import
 import sys
 from pathlib import Path
 
@@ -67,7 +67,6 @@ neg_pool = dataset["neg_pool"]
 if sampling_type == "T":
     type_pools = build_type_pools(neg_pool, dataset["entity_to_type"])
     neg_pool = type_pools
-
 
 if sampling_type == "T":
     neg_pool = {entity_type: pool.to(device) for entity_type, pool in neg_pool.items()}
