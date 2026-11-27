@@ -15,7 +15,7 @@ Python 3.9 호환 (LibKGE 환경: Python 3.9, torch 1.13, numpy<1.24).
     model = DummyModel(num_entities=dataset["num_entities"], num_relations=dataset["num_relations"])
     train_loader = create_train_loader(dataset["train_with_inverse"], batch_size=batch_size)
 
-    best, bad, patience = float("-inf"), 0, 3          # 계획서 3절: 2 epoch마다 검증, patience 3
+    best, bad, patience = float("-inf"), 0, 10         # 계획서 3절: 2 epoch마다 검증, patience 10
     for epoch in range(1, num_epochs + 1):
         train_one_epoch(model=model, train_loader=train_loader, ...)
         if epoch % 2 == 0:
@@ -157,7 +157,7 @@ def validate(model, splits_dir, fold, condition, direction="inverse"):
     return summary["E1"]["mrr_micro"], summary
 
 
-def plan_early_stopping(scores, patience=3):
+def plan_early_stopping(scores, patience=10):
     """LibKGE TrainingJob의 early stopping 판정(kge/job/train.py, kge/util/metric.py)을 그대로 옮긴 것.
 
     scores: 검증 순서대로의 점수 (클수록 좋음). 반환 (최고 인덱스, 실제로 평가한 개수, 조기 종료 여부).
@@ -187,7 +187,7 @@ def _checkpoint_epochs(checkpoints):
     return out
 
 
-def select_checkpoint(checkpoints, splits_dir, fold, condition, every=2, patience=3, inverse="auto",
+def select_checkpoint(checkpoints, splits_dir, fold, condition, every=2, patience=10, inverse="auto",
                       dataset_dir=None):
     """LibKGE 설정을 바꿀 수 없을 때의 대안: 저장된 에폭별 LibKGE 체크포인트를 validate로 평가해
     계획서 3절 규칙(every 에폭마다 검증, patience)을 사후에 재현하고 최고 체크포인트를 고른다.

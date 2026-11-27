@@ -80,7 +80,7 @@ model: distmult                      # X형 데이터(기본) + 일반 모델. r
 random_seed: {default: 0, python: 0, torch: 0, numpy: 0}           # seed마다 바꾼다
 train:
   type: negative_sampling
-  max_epochs: 400
+  max_epochs: 200                    # 계획서 3절 최대 에폭
   batch_size: 256
   optimizer: {default: {type: Adagrad, args: {lr: 0.02}}}
 negative_sampling:
@@ -97,7 +97,7 @@ valid.metric: e1_mrr_micro_valid
 valid.metric_max: true
 valid.every: 2
 valid.last: false
-valid.early_stopping.patience: 3
+valid.early_stopping.patience: 10
 valid.early_stopping.threshold.metric_value: 0.0
 train.checkpoint.every: 2
 train.checkpoint.keep: 0             # select_checkpoint로 사후 검산하려면 0(전부 보관), 디스크가 부족하면 3
@@ -238,7 +238,7 @@ sys.path.insert(0, "src/eval")
 from adapter import EmbeddingDistMult
 from run_eval import validate, evaluate_model
 
-best, bad, patience = float("-inf"), 0, 3          # 계획서 3절: 2 epoch마다 검증, patience 3
+best, bad, patience = float("-inf"), 0, 10         # 계획서 3절: 2 epoch마다 검증, patience 10
 for epoch in range(1, num_epochs + 1):
     train_one_epoch(...)                            # 역관계 포함 학습 (train_with_inverse, num_relations=46)
     if epoch % 2 == 0:
@@ -455,6 +455,6 @@ conda run -n libkge python -m pytest -p no:cacheprovider src/eval/tests -q --run
    - LibKGE `reciprocal_relations_model`(R형)은 CtD_inv의 약물 대체 음성이 `num_samples.s`(3)개뿐이라 에러로 막는다. `num_samples`가 s 3 / p 0 / o 110이 아닐 때도 막는다. LibKGE 기본값 o = −1은 s와 같아진다.
    - 둘 다 명시적 허용 옵션 `user.allow_nonplan_sampling: true`가 있다. 이때 결과는 `sampling_verified: false`로 남는다.
    - 집계는 허용 여부와 상관없이 조건 간 샘플링 설정이 같아야 한다.
-5. **LibKGE 검증**: `valid.last: false`를 필수로 한다(2 에폭마다만 검증. `max_epochs`와 상관없이 `true`면 에러). early stopping은 LibKGE 규칙을 따른다(최고값이 여러 번이면 가장 이른 것, patience 3).
+5. **LibKGE 검증**: `valid.last: false`를 필수로 한다(2 에폭마다만 검증. `max_epochs`와 상관없이 `true`면 에러). early stopping은 LibKGE 규칙을 따른다(최고값이 여러 번이면 가장 이른 것, patience 10, 최대 200 에폭).
 6. **LibKGE 데이터셋**: 기본은 X형(역관계 `<이름>_inv`)이다. 개체는 그 조건 학습 그래프의 연결 노드만 넣는다. 학습 때 데이터 폴더의 번호표 sha256을 체크포인트 trace에 남기고 평가 때 대조한다. remove 조건의 LibKGE `valid.del`/`test.del`에서는 그래프에 없는 약물이 낀 쌍을 뺀다(평가에는 영향 없음).
 7. **집계**: hits@10과 mean rank는 seed별 순위를 평균해서 낸다. bootstrap 질병 수는 test 쌍이 있는 질병 77개다(전체 질병 137개가 아님).

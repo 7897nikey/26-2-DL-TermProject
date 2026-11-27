@@ -45,7 +45,7 @@ valid.metric: e1_mrr_micro_valid
 valid.metric_max: true
 valid.every: 2
 valid.last: false
-valid.early_stopping.patience: 3
+valid.early_stopping.patience: 10
 valid.early_stopping.threshold.metric_value: 0.0
 train.checkpoint.every: 2
 train.checkpoint.keep: 0
