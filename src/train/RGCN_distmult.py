@@ -46,12 +46,9 @@ class RGCNDistMult(nn.Module):
         # ---- decoder (DistMult) ----
         self.relation_embedding = nn.Embedding(num_relations, embedding_dim)
 
-        # 기존 DistMult와 동일: 단, 이제 인코더 출력 z에 적용된다
+        # 기존 DistMult와 동일: 단, 이제 인코더 출력 z에 적용
         self.entity_dropout = nn.Dropout(entity_dropout)
         self.relation_dropout = nn.Dropout(relation_dropout)
-
-        # 학습 중 message passing 엣지를 무작위로 버리는 비율.
-        # 0이면 정답 엣지가 그래프에 그대로 있어 인코더가 답을 보고 점수를 내는 누수가 생긴다
         self.edge_dropout = edge_dropout
 
         # message passing 그래프. state_dict(checkpoint)에는 저장하지 않는다
@@ -59,7 +56,7 @@ class RGCNDistMult(nn.Module):
         self.register_buffer("edge_type", None, persistent=False)
 
     def set_graph(self, edge_index, edge_type):
-        """edge_index: (2, E), edge_type: (E,). 역관계 엣지를 이미 포함한 그래프."""
+        # edge_index: (2, E), edge_type: (E,). 역관계 엣지를 이미 포함한 그래프.
         device = self.relation_embedding.weight.device
         self.edge_index = edge_index.to(device)
         self.edge_type = edge_type.to(device)
@@ -85,16 +82,7 @@ class RGCNDistMult(nn.Module):
         return (h * r * t).sum(dim=1)
 
     def forward(self, triples, z=None):
-        # z를 넘기면 재사용, 안 넘기면 그 자리에서 인코딩 (인코딩은 비싸므로 배치당 한 번만 하길 권장)
+        # z를 넘기면 재사용, 안 넘기면 그 자리에서 인코딩 (인코딩은 batch 당 한번으로 제한)
         if z is None:
             z = self.encode()
         return self.decode(z, triples)
-
-    @torch.no_grad()
-    def get_embeddings(self):
-        """평가용: eval 모드(dropout 꺼짐, 전체 그래프)에서의 최종 엔티티 표현과 관계 임베딩."""
-        was_training = self.training
-        self.eval()
-        z = self.encode()
-        self.train(was_training)
-        return z, self.relation_embedding.weight.detach()

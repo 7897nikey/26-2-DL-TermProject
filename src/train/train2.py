@@ -54,7 +54,7 @@ dataset = load_dataset(
     pool_variant 
 )
 
-train_triples = dataset["train_with_inverse"] # 역관계 포함
+train_triples = dataset["train_with_inverse"] # 역관계 포함 dataset
 
 train_loader = create_train_loader(
     train_triples,
