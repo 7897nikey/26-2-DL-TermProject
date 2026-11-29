@@ -1,4 +1,3 @@
-import argparse
 import torch
 from dataset import load_dataset, create_train_loader
 from trainer import train_one_epoch
@@ -10,55 +9,23 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "eval"))
 
 from adapter import EmbeddingDistMult
-from run_eval import validate, plan_early_stopping, evaluate_model
+from run_eval import validate, plan_early_stopping
 
-# 조건만 지정하면 그래프와 음성 후보 설정을 함께 선택한다.
-parser = argparse.ArgumentParser(description="DistMult 조건별 학습 및 검증")
-parser.add_argument("--condition", choices=["A", "A_prime", "B", "C", "D"], default="D")
-parser.add_argument("--fold", type=int, choices=range(1, 6), required=True)
-parser.add_argument("--seed", type=int, required=True)
-parser.add_argument("--data-dir", type=Path, default=Path(__file__).resolve().parents[2] / "splits")
-parser.add_argument("--checkpoint-dir", type=Path,
-                    default=Path(__file__).resolve().parents[2] / "checkpoints" / "distmult")
-parser.add_argument("--device", choices=["auto", "cpu", "cuda"], default="auto")
-parser.add_argument("--results-dir", type=Path,
-                    default=Path(__file__).resolve().parents[2] / "results" / "eval")
-parser.add_argument("--overwrite-results", action="store_true",
-                    help="동일 조건·fold·seed의 기존 시험 결과 덮어쓰기")
-parser.add_argument("--smoke-test", action="store_true",
-                    help="학습 triple 최대 1024개·2 epoch로 전체 흐름 점검 (저장 경로 분리)")
-args = parser.parse_args()
-
-if args.smoke_test:
-    args.checkpoint_dir = args.checkpoint_dir / "smoke"
-    args.results_dir = args.results_dir / "smoke"
-    print("SMOKE TEST: 동작 점검 전용이며 본 실험 성능으로 사용하지 않습니다.", flush=True)
-
-# 중복 실행은 긴 학습을 시작하기 전에 발견한다.
-result_path = args.results_dir / "distmult" / args.condition / f"fold{args.fold}_seed{args.seed}_test.tsv"
-if not args.overwrite_results and (result_path.exists() or result_path.with_suffix(".meta.json").exists()):
-    parser.error(f"이미 시험 결과가 있습니다: {result_path} (--overwrite-results로 덮어쓰기)")
-
-condition = args.condition
-variant, sampling_type, pool_variant = {
-    "A": ("keep", "U", None),
-    "A_prime": ("keep", "U", "remove"),
-    "B": ("remove", "U", None),
-    "C": ("keep", "T", None),
-    "D": ("remove", "T", None),
-}[condition]
-seed = args.seed
+#실험 조건 설정
+variant = "keep"
+sampling_type = "U"
+pool_variant = None
+condition = "A"
+seed = 0
 
 torch.manual_seed(seed)
 if torch.cuda.is_available():
     torch.cuda.manual_seed_all(seed)
 
 #실험 설정 값
-data_dir = args.data_dir
-fold = args.fold
-num_epochs = 200  # 테스트용 임시값. 본 실험에서는 계획서 최대 200 epoch로 복원한다.
-if args.smoke_test:
-    num_epochs = 2
+data_dir = "splits"
+fold = 1
+num_epochs = 200  # 계획서 3절 최대 에폭
 patience = 10     # 계획서 3절 (2 epoch마다 검증)
 # 공통 설정 (모든 조건 A, A', B, C, D 공통): 조건 B fold 1에서 valid E1 기준 튜닝 (11/27)
 # - lr {0.25, 0.464, 0.8} x dropout {0.2, 0.35}, seed 3개 평균 1위 (valid E1 0.226)
@@ -68,12 +35,7 @@ embedding_dim = 128
 learning_rate = 0.8
 entity_dropout = 0.35
 relation_dropout = 0.35
-if args.device == "cuda" and not torch.cuda.is_available():
-    parser.error("--device cuda를 요청했지만 CUDA를 사용할 수 없습니다.")
-device = torch.device(
-    ("cuda" if torch.cuda.is_available() else "cpu") if args.device == "auto" else args.device
-)
-print(f"DistMult: condition={condition}, fold={fold}, seed={seed}, device={device}", flush=True)
+device = torch.device("cuda" if torch.cuda.is_available() else "cpu") # GPU가 있으면 GPU, 없으면 CPU
 
 
 dataset = load_dataset(
@@ -85,12 +47,6 @@ dataset = load_dataset(
 )
 
 train_triples = dataset["train_with_inverse"] # 역관계 포함
-if args.smoke_test:
-    # 앞부분에만 치우치지 않도록 고정 seed로 일부를 선택한다.
-    generator = torch.Generator().manual_seed(seed)
-    indices = torch.randperm(len(train_triples), generator=generator)[:1024]
-    train_triples = train_triples[indices]
-    print(f"Smoke 학습 triple 수: {len(train_triples)}, epoch 수: {num_epochs}", flush=True)
 
 train_loader = create_train_loader(
     train_triples,
@@ -129,7 +85,7 @@ optimizer = torch.optim.Adagrad( # 논문 재현 당시 사용한 Optimizer
 
 
 
-checkpoint_dir = args.checkpoint_dir / condition
+checkpoint_dir = Path("checkpoints/distmult") / condition
 checkpoint_dir.mkdir(parents=True, exist_ok=True)
 checkpoint_path = checkpoint_dir / f"fold{fold}_seed{seed}_best.pt"
 best_score = float("-inf")
@@ -168,9 +124,6 @@ for epoch in range(num_epochs):
                     "model_state_dict": model.state_dict(),
                     "optimizer_state_dict": optimizer.state_dict(),
                     "valid_score": valid_score,
-                    "condition": condition,
-                    "fold": fold,
-                    "seed": seed,
                 },
                 checkpoint_path,
             )
@@ -193,35 +146,3 @@ print(
     f"최고 모델 로드: epoch {checkpoint['epoch']}, "
     f"Valid E1 MRR {checkpoint['valid_score']:.4f}"
 )
-
-# 검증으로 선택한 최고 모델에 대해서만 시험 평가를 한 번 수행한다.
-test_summary = evaluate_model(
-    eval_model, "distmult", data_dir, fold, condition, seed, "test", args.results_dir,
-    overwrite=args.overwrite_results,
-    extra_meta={
-        "smoke_test": args.smoke_test,
-        "training_triples_used": len(train_triples),
-        "checkpoint_path": str(checkpoint_path.resolve()),
-        "best_epoch": checkpoint["epoch"],
-        "best_valid_score": checkpoint["valid_score"],
-        "hyperparameters": {
-            "batch_size": batch_size,
-            "embedding_dim": embedding_dim,
-            "learning_rate": learning_rate,
-            "entity_dropout": entity_dropout,
-            "relation_dropout": relation_dropout,
-            "max_epochs": num_epochs,
-            "patience": patience,
-            "valid_every": 2,
-            "optimizer": "Adagrad",
-        },
-        "sampling_signature": {
-            "train_type": "negative_sampling",
-            "inverse_mode": "X",
-            "num_samples": {"s": 3, "p": 0, "o": 110},
-            "filtering": {"s": False, "p": False, "o": False},
-        },
-    },
-)
-print(f"Test E1 MRR: {test_summary['E1']['mrr_micro']:.4f}", flush=True)
-print(f"시험 결과 저장: {result_path}", flush=True)

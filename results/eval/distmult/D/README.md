@@ -7,7 +7,8 @@
 - 학교 클러스터 Job: 1528. 사용자 확인 출력: COMPLETED, ExitCode 0:0, 소요시간 03:40:04
 - Conda 환경: dltp. 사전 환경 확인 당시 Python 3.11.18, PyTorch 2.6.0+cu126, NumPy 2.4.6
 - GPU 제출 옵션: a5000, GPU 1개, CPU 3개, 메모리 20G
-- 실행 코드: [train.py](../../../../src/train/train.py), [trainer.py](../../../../src/train/trainer.py), [distmult.py](../../../../src/train/distmult.py), [negative_sampling.py](../../../../src/train/negative_sampling.py)
+- 실행 코드: [train_distmult_D.py](../../../../src/train/train_distmult_D.py), [trainer.py](../../../../src/train/trainer.py), [distmult.py](../../../../src/train/distmult.py), [negative_sampling.py](../../../../src/train/negative_sampling.py)
+- 실행 당시 파일명은 train.py였다. 공용 코드에 영향을 주지 않도록 실행 내용을 그대로 train_distmult_D.py로 분리했고, 공용 train.py는 기준 ff9d2fa 버전을 유지한다.
 - 코드 기준: ff9d2fa 위에 이 브랜치의 학습 실행 인자·시험 결과 저장·smoke 옵션 변경을 적용한 상태로 실행했다.
 - 실행 당시 Git 정보는 결과 JSON에 git_commit=unknown, git_dirty=null로 기록됐다. 원본 JSON은 변경하지 않았다. 이 결과를 추가하는 커밋은 실행 코드의 사후 보존용이며 실행 당시 커밋으로 소급 해석하지 않는다.
 
@@ -42,7 +43,7 @@
 저장소 루트에서 GPU Job 내부에 실행한다. 기존 결과가 있는 경우 기본적으로 중단한다.
 
 ```bash
-conda run --no-capture-output -n dltp python -u src/train/train.py \
+conda run --no-capture-output -n dltp python -u src/train/train_distmult_D.py \
   --condition D --fold 1 --seed 0 --device cuda
 ```
 
