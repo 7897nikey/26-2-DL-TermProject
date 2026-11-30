@@ -1,0 +1,77 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 72,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 46,
+  "best_valid_score": 0.15336547832384795,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/distmult/D/fold3_seed1_best.pt",
+  "condition": "D",
+  "fold": 3,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hyperparameters": {
+    "batch_size": 128,
+    "embedding_dim": 128,
+    "entity_dropout": 0.35,
+    "learning_rate": 0.8,
+    "max_epochs": 200,
+    "optimizer": "Adagrad",
+    "patience": 10,
+    "relation_dropout": 0.35,
+    "valid_every": 2
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 1,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.16,
+      "hits@10": 0.44666666666666666,
+      "hits@3": 0.25333333333333335,
+      "mean_rank": 101.59333333333333,
+      "mrr_macro": 0.23165019444291235,
+      "mrr_micro": 0.2514487297119261,
+      "n": 150
+    },
+    "E2": {
+      "hits@1": 0.16,
+      "hits@10": 0.44666666666666666,
+      "hits@3": 0.25333333333333335,
+      "mean_rank": 108.79333333333334,
+      "mrr_macro": 0.23157407857396786,
+      "mrr_micro": 0.251406621066584,
+      "n": 150
+    },
+    "E3": {
+      "hits@1": 0.15894039735099338,
+      "hits@10": 0.44370860927152317,
+      "hits@3": 0.25165562913907286,
+      "mean_rank": 110.85761589403974,
+      "mrr_macro": 0.23121690997958166,
+      "mrr_micro": 0.2497574257037867,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}

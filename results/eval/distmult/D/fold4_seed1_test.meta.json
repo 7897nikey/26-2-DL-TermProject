@@ -1,0 +1,77 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 71,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 48,
+  "best_valid_score": 0.22482878805243756,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/distmult/D/fold4_seed1_best.pt",
+  "condition": "D",
+  "fold": 4,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hyperparameters": {
+    "batch_size": 128,
+    "embedding_dim": 128,
+    "entity_dropout": 0.35,
+    "learning_rate": 0.8,
+    "max_epochs": 200,
+    "optimizer": "Adagrad",
+    "patience": 10,
+    "relation_dropout": 0.35,
+    "valid_every": 2
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 1,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.06666666666666667,
+      "hits@10": 0.3333333333333333,
+      "hits@3": 0.15333333333333332,
+      "mean_rank": 124.28,
+      "mrr_macro": 0.1352565324474267,
+      "mrr_micro": 0.14967796054581545,
+      "n": 150
+    },
+    "E2": {
+      "hits@1": 0.06666666666666667,
+      "hits@10": 0.3333333333333333,
+      "hits@3": 0.15333333333333332,
+      "mean_rank": 130.43333333333334,
+      "mrr_macro": 0.13522900106150815,
+      "mrr_micro": 0.1496612965574869,
+      "n": 150
+    },
+    "E3": {
+      "hits@1": 0.06622516556291391,
+      "hits@10": 0.33112582781456956,
+      "hits@3": 0.152317880794702,
+      "mean_rank": 134.7086092715232,
+      "mrr_macro": 0.13514489134848975,
+      "mrr_micro": 0.14867869631401884,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}

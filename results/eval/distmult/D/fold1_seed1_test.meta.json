@@ -1,0 +1,77 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 72,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 52,
+  "best_valid_score": 0.23127346495186624,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/distmult/D/fold1_seed1_best.pt",
+  "condition": "D",
+  "fold": 1,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hyperparameters": {
+    "batch_size": 128,
+    "embedding_dim": 128,
+    "entity_dropout": 0.35,
+    "learning_rate": 0.8,
+    "max_epochs": 200,
+    "optimizer": "Adagrad",
+    "patience": 10,
+    "relation_dropout": 0.35,
+    "valid_every": 2
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 1,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.09933774834437085,
+      "hits@10": 0.4105960264900662,
+      "hits@3": 0.2251655629139073,
+      "mean_rank": 92.0794701986755,
+      "mrr_macro": 0.20096303786872505,
+      "mrr_micro": 0.20162279425541701,
+      "n": 151
+    },
+    "E2": {
+      "hits@1": 0.09933774834437085,
+      "hits@10": 0.4105960264900662,
+      "hits@3": 0.2251655629139073,
+      "mean_rank": 100.18543046357615,
+      "mrr_macro": 0.20075709179978735,
+      "mrr_micro": 0.2015073716404907,
+      "n": 151
+    },
+    "E3": {
+      "hits@1": 0.09933774834437085,
+      "hits@10": 0.4105960264900662,
+      "hits@3": 0.2251655629139073,
+      "mean_rank": 100.18543046357615,
+      "mrr_macro": 0.20075709179978735,
+      "mrr_micro": 0.2015073716404907,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}

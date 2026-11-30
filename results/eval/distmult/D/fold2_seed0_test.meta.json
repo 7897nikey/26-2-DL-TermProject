@@ -1,0 +1,77 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 73,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 46,
+  "best_valid_score": 0.22840478264081224,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/distmult/D/fold2_seed0_best.pt",
+  "condition": "D",
+  "fold": 2,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hyperparameters": {
+    "batch_size": 128,
+    "embedding_dim": 128,
+    "entity_dropout": 0.35,
+    "learning_rate": 0.8,
+    "max_epochs": 200,
+    "optimizer": "Adagrad",
+    "patience": 10,
+    "relation_dropout": 0.35,
+    "valid_every": 2
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 0,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.1476510067114094,
+      "hits@10": 0.42953020134228187,
+      "hits@3": 0.2348993288590604,
+      "mean_rank": 100.50335570469798,
+      "mrr_macro": 0.20341686754412758,
+      "mrr_micro": 0.23380251572146335,
+      "n": 149
+    },
+    "E2": {
+      "hits@1": 0.1476510067114094,
+      "hits@10": 0.42953020134228187,
+      "hits@3": 0.2348993288590604,
+      "mean_rank": 108.8255033557047,
+      "mrr_macro": 0.20329172570198295,
+      "mrr_micro": 0.23373220684028972,
+      "n": 149
+    },
+    "E3": {
+      "hits@1": 0.1456953642384106,
+      "hits@10": 0.423841059602649,
+      "hits@3": 0.23178807947019867,
+      "mean_rank": 116.30463576158941,
+      "mrr_macro": 0.20271143879282946,
+      "mrr_micro": 0.23065827899312943,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}
