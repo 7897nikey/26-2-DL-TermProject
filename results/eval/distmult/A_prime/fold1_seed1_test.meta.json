@@ -1,0 +1,47 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "keep",
+    "n_isolated_compound": 14,
+    "n_isolated_disease": 1,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "condition": "A_prime",
+  "fold": 1,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "seed": 1,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.11258278145695365,
+      "hits@10": 0.40397350993377484,
+      "hits@3": 0.2251655629139073,
+      "mean_rank": 106.88079470198676,
+      "mrr_macro": 0.180708118326394,
+      "mrr_micro": 0.20446012682736914,
+      "n": 151
+    },
+    "E2": {
+      "hits@1": 0.0,
+      "hits@10": 0.0,
+      "hits@3": 0.0,
+      "mean_rank": 164.0,
+      "mrr_macro": 0.010510115283488698,
+      "mrr_micro": 0.011593483433391442,
+      "n": 151
+    },
+    "E3": {
+      "hits@1": 0.0,
+      "hits@10": 0.0,
+      "hits@3": 0.0,
+      "mean_rank": 164.0,
+      "mrr_macro": 0.010510115283488698,
+      "mrr_micro": 0.011593483433391442,
+      "n": 151
+    }
+  }
+}
