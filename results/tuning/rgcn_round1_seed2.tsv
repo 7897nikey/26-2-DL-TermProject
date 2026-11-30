@@ -1,0 +1,5 @@
+condition	fold	seed	lr	drop	enc_drop	edge_drop	layers	bases	dim	batch	best_valid_e1	best_epoch	last_epoch	early_stopped	sec_per_epoch	sec_per_valid	seconds	status
+B	1	2	0.001	0.1	0.2	0.5	2	30	128	4096	0.2337	86	106	True	9.7	0.2	1034	ok
+B	1	2	0.001	0.2	0.2	0.5	2	30	128	4096	0.2134	148	168	True	9.7	0.2	1637	ok
+B	1	2	0.003	0.1	0.2	0.5	2	30	128	4096	0.2098	52	72	True	9.6	0.2	698	ok
+B	1	2	0.003	0.2	0.2	0.5	2	30	128	4096	0.2120	66	86	True	9.6	0.2	834	ok

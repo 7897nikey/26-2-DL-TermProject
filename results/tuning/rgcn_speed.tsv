@@ -1,0 +1,2 @@
+condition	fold	seed	lr	drop	enc_drop	edge_drop	layers	bases	dim	batch	best_valid_e1	best_epoch	last_epoch	early_stopped	sec_per_epoch	sec_per_valid	seconds	status
+B	1	0	0.005	0.3	0.2	0.5	2	30	128	128							458	fail:TypeError

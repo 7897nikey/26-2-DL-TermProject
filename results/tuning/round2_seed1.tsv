@@ -1,0 +1,7 @@
+fold	seed	lr	dim	batch	dropout	best_valid_e1	best_epoch	last_epoch	early_stopped	seconds	status
+1	1	0.25	128	128	0.2	0.1855	98	150	False	1260	ok
+1	1	0.25	128	128	0.35	0.1911	144	150	False	1249	ok
+1	1	0.464	128	128	0.2	0.1700	88	150	False	1222	ok
+1	1	0.464	128	128	0.35	0.2077	110	150	False	1221	ok
+1	1	0.8	128	128	0.2	0.1908	150	150	False	1224	ok
+1	1	0.8	128	128	0.35	0.2405	130	150	False	1223	ok
