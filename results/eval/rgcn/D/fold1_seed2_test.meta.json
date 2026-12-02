@@ -1,0 +1,84 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 72,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 106,
+  "best_valid_score": 0.21841210637590053,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/RGCN_distmult/D/fold1_seed2_best.pt",
+  "condition": "D",
+  "fold": 1,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "graph_edges": 308828,
+  "hyperparameters": {
+    "batch_size": 4096,
+    "edge_dropout": 0.5,
+    "embedding_dim": 128,
+    "encoder_dropout": 0.2,
+    "entity_dropout": 0.1,
+    "learning_rate": 0.001,
+    "max_epochs": 200,
+    "num_bases": 30,
+    "num_layers": 2,
+    "optimizer": "AdamW",
+    "patience": 10,
+    "relation_dropout": 0.1,
+    "valid_every": 2,
+    "weight_decay": 0.0
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "rgcn",
+  "original_model_name": "rgcn_distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 2,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.1456953642384106,
+      "hits@10": 0.4900662251655629,
+      "hits@3": 0.33774834437086093,
+      "mean_rank": 78.15894039735099,
+      "mrr_macro": 0.25289538868032563,
+      "mrr_micro": 0.26820836491088584,
+      "n": 151
+    },
+    "E2": {
+      "hits@1": 0.1456953642384106,
+      "hits@10": 0.4900662251655629,
+      "hits@3": 0.33774834437086093,
+      "mean_rank": 82.45033112582782,
+      "mrr_macro": 0.2528782404974602,
+      "mrr_micro": 0.26819793186929286,
+      "n": 151
+    },
+    "E3": {
+      "hits@1": 0.1456953642384106,
+      "hits@10": 0.4900662251655629,
+      "hits@3": 0.33774834437086093,
+      "mean_rank": 82.45033112582782,
+      "mrr_macro": 0.2528782404974602,
+      "mrr_micro": 0.26819793186929286,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}

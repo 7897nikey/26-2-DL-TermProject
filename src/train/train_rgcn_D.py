@@ -25,7 +25,7 @@ parser.add_argument("--results-dir", type=Path,
 parser.add_argument("--overwrite-results", action="store_true",
                     help="기존 시험 결과 덮어쓰기")
 args = parser.parse_args()
-test_result_path = (args.results_dir / "rgcn_distmult" / args.condition
+test_result_path = (args.results_dir / "rgcn" / args.condition
                     / f"fold{args.fold}_seed{args.seed}_test.tsv")
 if not args.smoke_test and not args.overwrite_results:
     if test_result_path.exists() or test_result_path.with_suffix(".meta.json").exists():
@@ -222,7 +222,7 @@ if args.smoke_test:
 else:
     # 검증으로 선택한 모델을 재로딩한 뒤 test를 한 번만 평가한다.
     test_summary = evaluate_model(
-        model, "rgcn_distmult", data_dir, fold, condition, seed, "test", args.results_dir,
+        model, "rgcn", data_dir, fold, condition, seed, "test", args.results_dir,
         overwrite=args.overwrite_results,
         extra_meta={
             "checkpoint_path": str(checkpoint_path.resolve()),

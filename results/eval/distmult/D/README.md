@@ -1,5 +1,7 @@
 # DistMult 조건 D 실험 결과
 
+- 실행별 요약은 results/main_distmult_D.tsv에 팀 공통 열 형식으로 기록했다. 기록이 없는 last_epoch, early_stopped, seconds는 추정하지 않고 NA로 표시했다.
+
 ## 실행 정보
 
 - 조건: D (유전자 제거 그래프 + 타입 제한 음성 샘플링)

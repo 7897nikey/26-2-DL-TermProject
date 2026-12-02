@@ -1,0 +1,84 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "remove",
+    "n_isolated_compound": 71,
+    "n_isolated_disease": 3,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 114,
+  "best_valid_score": 0.2408050488028691,
+  "checkpoint_path": "/home/std-202104153/workspace/26-2-DL-TermProject/checkpoints/RGCN_distmult/D/fold4_seed1_best.pt",
+  "condition": "D",
+  "fold": 4,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "graph_edges": 308828,
+  "hyperparameters": {
+    "batch_size": 4096,
+    "edge_dropout": 0.5,
+    "embedding_dim": 128,
+    "encoder_dropout": 0.2,
+    "entity_dropout": 0.1,
+    "learning_rate": 0.001,
+    "max_epochs": 200,
+    "num_bases": 30,
+    "num_layers": 2,
+    "optimizer": "AdamW",
+    "patience": 10,
+    "relation_dropout": 0.1,
+    "valid_every": 2,
+    "weight_decay": 0.0
+  },
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "rgcn",
+  "original_model_name": "rgcn_distmult",
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "seed": 1,
+  "smoke_test": false,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.12,
+      "hits@10": 0.3933333333333333,
+      "hits@3": 0.24,
+      "mean_rank": 85.92666666666666,
+      "mrr_macro": 0.21804668599599933,
+      "mrr_micro": 0.21392488795751433,
+      "n": 150
+    },
+    "E2": {
+      "hits@1": 0.12,
+      "hits@10": 0.3933333333333333,
+      "hits@3": 0.24,
+      "mean_rank": 91.60666666666667,
+      "mrr_macro": 0.21801696166475054,
+      "mrr_micro": 0.21389504700160739,
+      "n": 150
+    },
+    "E3": {
+      "hits@1": 0.11920529801324503,
+      "hits@10": 0.39072847682119205,
+      "hits@3": 0.23841059602649006,
+      "mean_rank": 95.12582781456953,
+      "mrr_macro": 0.2178686025563613,
+      "mrr_micro": 0.21248915355415696,
+      "n": 151
+    }
+  },
+  "training_triples_used": 308828
+}
