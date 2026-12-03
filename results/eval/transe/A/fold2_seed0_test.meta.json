@@ -1,0 +1,121 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "keep",
+    "n_isolated_compound": 14,
+    "n_isolated_disease": 1,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "checkpoint_path": "/home/std-202103171/workspace/26-2-DL-TermProject/checkpoints/transe/fold2-A-seed0/checkpoint_best.pt",
+  "checkpoint_sha256": "d56aae957b0d4d10cece975c1952f87f4d793ff9b89628c099e8278750d389ed",
+  "condition": "A",
+  "fold": 2,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "id_map_verified": true,
+  "libkge_check": {
+    "condition": "A",
+    "entity_id_format": "name",
+    "fold": 2,
+    "graph_variant": "keep",
+    "id_map_verified": true,
+    "inverse_mode": "X",
+    "inverse_rule": "suffix:_inv",
+    "inverse_suffix": "_inv",
+    "libkge_model": "transe",
+    "n_missing_entities": 1873,
+    "n_train_forward": 2249505,
+    "n_train_inverse": 2249505,
+    "n_train_triples": 4499010,
+    "num_relations": 46,
+    "relation_id_format": "name"
+  },
+  "libkge_model": "transe",
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "transe",
+  "negative_sampling": {
+    "class_name": "TrainingJobNegativeSampling",
+    "filtering": {
+      "implementation": "fast_if_available",
+      "o": false,
+      "p": false,
+      "s": false,
+      "split": ""
+    },
+    "frequency": {
+      "smoothing": 1
+    },
+    "implementation": "triple",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "pool": {
+      "by_type": false,
+      "file": ""
+    },
+    "sampling_type": "uniform",
+    "shared": false,
+    "shared_type": "default",
+    "with_replacement": true
+  },
+  "sampling_check": {
+    "allow_negative_filtering": false,
+    "allow_nonplan_sampling": false,
+    "filtering_off": true,
+    "n_negative_pool": 45158,
+    "nonplan_sampling": [],
+    "pure_uniform": true,
+    "sampling_verified": true,
+    "train_class": "TrainingJobNegativeSampling",
+    "train_type": "negative_sampling"
+  },
+  "sampling_signature": {
+    "filtering": {
+      "o": false,
+      "p": false,
+      "s": false
+    },
+    "inverse_mode": "X",
+    "num_samples": {
+      "o": 110,
+      "p": 0,
+      "s": 3
+    },
+    "train_type": "negative_sampling"
+  },
+  "sampling_verified": true,
+  "seed": 0,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.06040268456375839,
+      "hits@10": 0.2483221476510067,
+      "hits@3": 0.1342281879194631,
+      "mean_rank": 176.13422818791946,
+      "mrr_macro": 0.11955150367238115,
+      "mrr_micro": 0.12213426566201586,
+      "n": 149
+    },
+    "E2": {
+      "hits@1": 0.06040268456375839,
+      "hits@10": 0.2483221476510067,
+      "hits@3": 0.1342281879194631,
+      "mean_rank": 176.59060402684563,
+      "mrr_macro": 0.11955097911603231,
+      "mrr_micro": 0.12213383246200803,
+      "n": 149
+    },
+    "E3": {
+      "hits@1": 0.059602649006622516,
+      "hits@10": 0.24503311258278146,
+      "hits@3": 0.13245033112582782,
+      "mean_rank": 192.6953642384106,
+      "mrr_macro": 0.11938336023477435,
+      "mrr_micro": 0.12052568811869123,
+      "n": 151
+    }
+  }
+}
