@@ -1,0 +1,61 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "keep",
+    "n_isolated_compound": 14,
+    "n_isolated_disease": 1,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 16,
+  "checkpoint": "checkpoints/distmult/C/fold2_seed1_best.pt",
+  "condition": "C",
+  "early_stopped": true,
+  "fold": 2,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hparams": {
+    "batch_size": 128,
+    "embedding_dim": 128,
+    "entity_dropout": 0.35,
+    "learning_rate": 0.8,
+    "num_epochs": 200,
+    "patience": 10,
+    "relation_dropout": 0.35
+  },
+  "last_epoch": 36,
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "distmult",
+  "seed": 1,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.09395973154362416,
+      "hits@10": 0.28187919463087246,
+      "hits@3": 0.174496644295302,
+      "mean_rank": 165.83892617449663,
+      "mrr_macro": 0.17469917703585097,
+      "mrr_micro": 0.15810987978429325,
+      "n": 149
+    },
+    "E2": {
+      "hits@1": 0.0,
+      "hits@10": 0.10067114093959731,
+      "hits@3": 0.020134228187919462,
+      "mean_rank": 192.83221476510067,
+      "mrr_macro": 0.038205875232685656,
+      "mrr_micro": 0.036682304323570225,
+      "n": 149
+    },
+    "E3": {
+      "hits@1": 0.0,
+      "hits@10": 0.09933774834437085,
+      "hits@3": 0.019867549668874173,
+      "mean_rank": 192.31788079470198,
+      "mrr_macro": 0.03821098106710261,
+      "mrr_micro": 0.03655056666512706,
+      "n": 151
+    }
+  },
+  "valid_e1_mrr_micro": 0.17223469089416393
+}
