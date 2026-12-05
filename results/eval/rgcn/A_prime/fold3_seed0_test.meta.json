@@ -1,0 +1,66 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "keep",
+    "n_isolated_compound": 14,
+    "n_isolated_disease": 1,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "best_epoch": 18,
+  "checkpoint": "checkpoints/rgcn/A_prime/fold3_seed0_best.pt",
+  "condition": "A_prime",
+  "early_stopped": true,
+  "fold": 3,
+  "git_commit": "unknown",
+  "git_dirty": null,
+  "hparams": {
+    "batch_size": 4096,
+    "edge_dropout": 0.5,
+    "embedding_dim": 128,
+    "encoder_dropout": 0.2,
+    "entity_dropout": 0.1,
+    "learning_rate": 0.001,
+    "num_bases": 30,
+    "num_epochs": 200,
+    "num_layers": 2,
+    "patience": 10,
+    "relation_dropout": 0.1,
+    "weight_decay": 0.0
+  },
+  "last_epoch": 38,
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "rgcn",
+  "seed": 0,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.10666666666666667,
+      "hits@10": 0.38666666666666666,
+      "hits@3": 0.2,
+      "mean_rank": 90.97333333333333,
+      "mrr_macro": 0.17881509330263826,
+      "mrr_micro": 0.19909953765136643,
+      "n": 150
+    },
+    "E2": {
+      "hits@1": 0.0,
+      "hits@10": 0.0,
+      "hits@3": 0.0,
+      "mean_rank": 144.44666666666666,
+      "mrr_macro": 0.012765341477820994,
+      "mrr_micro": 0.01291206066532215,
+      "n": 150
+    },
+    "E3": {
+      "hits@1": 0.006622516556291391,
+      "hits@10": 0.006622516556291391,
+      "hits@3": 0.006622516556291391,
+      "mean_rank": 143.49668874172184,
+      "mrr_macro": 0.021838934551414065,
+      "mrr_micro": 0.019449066886081605,
+      "n": 151
+    }
+  },
+  "valid_e1_mrr_micro": 0.15832460595327175
+}
