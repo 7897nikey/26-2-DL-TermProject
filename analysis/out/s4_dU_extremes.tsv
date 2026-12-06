@@ -1,0 +1,21 @@
+model	group	disease	doid	name	dU	Aprime_minus_A	rr_A	rr_B	deg_keep	gene_edges	train_ctd	n_test_pairs
+distmult	ΔU 상위	14860	Disease::DOID:986	alopecia areata	0.552381	0.181484	0.169841	0.722222	530	512	0	1
+distmult	ΔU 상위	14841	Disease::DOID:7147	ankylosing spondylitis	0.33007	0.0956977	0.407222	0.737292	253.625	183	3.625	8
+distmult	ΔU 상위	14853	Disease::DOID:9008	psoriatic arthritis	0.301567	0.173662	0.412975	0.714543	569	524	4	8
+distmult	ΔU 상위	14794	Disease::DOID:1936	atherosclerosis	0.254707	0.0492527	0.122824	0.377531	221.667	166	2.66667	6
+distmult	ΔU 상위	14807	Disease::DOID:2841	asthma	0.236057	0.180038	0.198941	0.434999	298.676	226	20.6757	37
+distmult	ΔU 하위	14820	Disease::DOID:3571	liver cancer	-0.264347	0.00146485	0.444568	0.180221	243.667	179	0.666667	3
+distmult	ΔU 하위	14821	Disease::DOID:363	uterine cancer	-0.122361	0.0339319	0.229288	0.106928	155.857	89	3.85714	7
+distmult	ΔU 하위	14729	Disease::DOID:0050742	nicotine dependence	-0.0929299	-0.049275	0.0970072	0.00407735	538	519	0	1
+distmult	ΔU 하위	14782	Disease::DOID:1459	hypothyroidism	-0.0534108	0.0349235	0.147994	0.0945831	106	44	1	4
+distmult	ΔU 하위	14730	Disease::DOID:0060073	lymphatic system cancer	-0.0392927	-0.0626973	0.11657	0.0772771	13.1111	9	4.11111	9
+rgcn	ΔU 상위	14820	Disease::DOID:3571	liver cancer	0.377633	0.162257	0.148933	0.526566	243.667	179	0.666667	3
+rgcn	ΔU 상위	14860	Disease::DOID:986	alopecia areata	0.2821	0.734481	0.0432967	0.325397	530	512	0	1
+rgcn	ΔU 상위	14749	Disease::DOID:11476	osteoporosis	0.230369	0.123452	0.00936006	0.239729	156.4	98	8.4	15
+rgcn	ΔU 상위	14799	Disease::DOID:2174	ocular cancer	0.22839	0.101424	0.04196	0.27035	138	54	1	2
+rgcn	ΔU 상위	14841	Disease::DOID:7147	ankylosing spondylitis	0.207355	0.141969	0.521391	0.728745	253.625	183	3.625	8
+rgcn	ΔU 하위	14729	Disease::DOID:0050742	nicotine dependence	-0.368092	-0.322119	0.377493	0.00940088	538	519	0	1
+rgcn	ΔU 하위	14802	Disease::DOID:2377	multiple sclerosis	-0.128764	-0.16713	0.417058	0.288295	290.364	166	6.36364	11
+rgcn	ΔU 하위	14792	Disease::DOID:184	bone cancer	-0.0513859	0.193378	0.249392	0.198006	258	74	2	5
+rgcn	ΔU 하위	14769	Disease::DOID:1312	focal segmental glomerulosclerosis	-0.0489354	-0.0563804	0.0632727	0.0143373	60	44	0	1
+rgcn	ΔU 하위	14810	Disease::DOID:2998	testicular cancer	-0.0487143	0.0231986	0.233553	0.184839	78.9091	23	5.90909	11

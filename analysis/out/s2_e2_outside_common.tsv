@@ -1,0 +1,13 @@
+model	cond	n_records	outside_common_rivals_mean	outside_ranked_above_mean	share_pairs_with_>=50_above
+distmult	A	2253	71.518	0.394585	0
+distmult	A_prime	2253	71.518	49.8935	0.637816
+distmult	B	2253	71.518	2.31514	0.0324012
+distmult	C	2253	71.518	22.7781	0.0838881
+distmult	D	2253	71.518	6.68176	0.0932091
+rgcn	A	2253	71.518	0.608078	0
+rgcn	A_prime	2253	71.518	52.5739	0.743453
+rgcn	B	2253	71.518	2.1913	0.0306258
+rgcn	C	2253	71.518	6.08566	0.0235242
+rgcn	D	2253	71.518	4.32357	0.060364
+transe	A	2253	71.518	0.375055	0
+transe	B	2253	71.518	21.0431	0.294718

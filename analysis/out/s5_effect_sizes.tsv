@@ -1,0 +1,31 @@
+model	agg	contrast	abs	base	base_mrr	rel_pct
+DistMult	micro	ΔU = B−A	0.079121	A	0.135889	58.2246
+DistMult	micro	ΔT = D−C	0.0482945	C	0.164989	29.2713
+DistMult	micro	I = ΔU−ΔT	0.0308265	A	0.135889	22.685
+DistMult	micro	I_rel = ΔU/A − ΔT/C (%p)		-		28.9533
+DistMult	micro	A′−A	0.0721707	A	0.135889	53.1099
+DistMult	micro	B−A′	0.00695039	A_prime	0.20806	3.34057
+DistMult	micro	A′−A 몫 (/ΔU)		ΔU	0.079121	91.2155
+DistMult	macro	ΔU = B−A	0.0620869	A	0.108993	56.964
+DistMult	macro	ΔT = D−C	0.0351379	C	0.126641	27.746
+DistMult	macro	I = ΔU−ΔT	0.0269489	A	0.108993	24.7254
+DistMult	macro	I_rel = ΔU/A − ΔT/C (%p)		-		29.218
+DistMult	macro	A′−A	0.052492	A	0.108993	48.1608
+DistMult	macro	B−A′	0.0095949	A_prime	0.161485	5.94166
+DistMult	macro	A′−A 몫 (/ΔU)		ΔU	0.0620869	84.546
+R-GCN	micro	ΔU = B−A	0.0517032	A	0.140227	36.871
+R-GCN	micro	ΔT = D−C	0.02016	C	0.187715	10.7397
+R-GCN	micro	I = ΔU−ΔT	0.0315432	A	0.140227	22.4944
+R-GCN	micro	I_rel = ΔU/A − ΔT/C (%p)		-		26.1314
+R-GCN	micro	A′−A	0.0638207	A	0.140227	45.5124
+R-GCN	micro	B−A′	-0.0121175	A_prime	0.204048	-5.93858
+R-GCN	micro	A′−A 몫 (/ΔU)		ΔU	0.0517032	123.437
+R-GCN	macro	ΔU = B−A	0.0435361	A	0.109279	39.8395
+R-GCN	macro	ΔT = D−C	0.0255112	C	0.143397	17.7906
+R-GCN	macro	I = ΔU−ΔT	0.0180249	A	0.109279	16.4944
+R-GCN	macro	I_rel = ΔU/A − ΔT/C (%p)		-		22.0489
+R-GCN	macro	A′−A	0.0618412	A	0.109279	56.5903
+R-GCN	macro	B−A′	-0.0183051	A_prime	0.17112	-10.6972
+R-GCN	macro	A′−A 몫 (/ΔU)		ΔU	0.0435361	142.046
+TransE	micro	ΔU = B−A	0.0923171	A	0.126265	73.1137
+TransE	macro	ΔU = B−A	0.0693163	A	0.109341	63.3947
