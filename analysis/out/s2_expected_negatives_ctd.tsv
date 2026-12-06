@@ -1,0 +1,501 @@
+fold	cond	relation	slot	type	expected
+1	A	CtD	head(약물 자리)	Gene	1.27187
+1	A	CtD	head(약물 자리)	Biological Process	0.756079
+1	A	CtD	head(약물 자리)	Side Effect	0.378737
+1	A	CtD	head(약물 자리)	Molecular Function	0.191594
+1	A	CtD	head(약물 자리)	Pathway	0.121042
+1	A	CtD	head(약물 자리)	Compound	0.102175
+1	A	CtD	head(약물 자리)	Cellular Component	0.0924089
+1	A	CtD	head(약물 자리)	Symptom	0.0275699
+1	A	CtD	head(약물 자리)	Anatomy	0.0265734
+1	A	CtD	head(약물 자리)	Pharmacologic Class	0.0229195
+1	A	CtD	head(약물 자리)	Disease	0.00903494
+1	A	CtD	tail(질병 자리)	Gene	46.6351
+1	A	CtD	tail(질병 자리)	Biological Process	27.7229
+1	A	CtD	tail(질병 자리)	Side Effect	13.887
+1	A	CtD	tail(질병 자리)	Molecular Function	7.02511
+1	A	CtD	tail(질병 자리)	Pathway	4.43819
+1	A	CtD	tail(질병 자리)	Compound	3.7464
+1	A	CtD	tail(질병 자리)	Cellular Component	3.38833
+1	A	CtD	tail(질병 자리)	Symptom	1.0109
+1	A	CtD	tail(질병 자리)	Anatomy	0.974357
+1	A	CtD	tail(질병 자리)	Pharmacologic Class	0.840383
+1	A	CtD	tail(질병 자리)	Disease	0.331281
+1	A	CtD_inv	head(질병 자리)	Gene	1.27187
+1	A	CtD_inv	head(질병 자리)	Biological Process	0.756079
+1	A	CtD_inv	head(질병 자리)	Side Effect	0.378737
+1	A	CtD_inv	head(질병 자리)	Molecular Function	0.191594
+1	A	CtD_inv	head(질병 자리)	Pathway	0.121042
+1	A	CtD_inv	head(질병 자리)	Compound	0.102175
+1	A	CtD_inv	head(질병 자리)	Cellular Component	0.0924089
+1	A	CtD_inv	head(질병 자리)	Symptom	0.0275699
+1	A	CtD_inv	head(질병 자리)	Anatomy	0.0265734
+1	A	CtD_inv	head(질병 자리)	Pharmacologic Class	0.0229195
+1	A	CtD_inv	head(질병 자리)	Disease	0.00903494
+1	A	CtD_inv	tail(약물 자리)	Gene	46.6351
+1	A	CtD_inv	tail(약물 자리)	Biological Process	27.7229
+1	A	CtD_inv	tail(약물 자리)	Side Effect	13.887
+1	A	CtD_inv	tail(약물 자리)	Molecular Function	7.02511
+1	A	CtD_inv	tail(약물 자리)	Pathway	4.43819
+1	A	CtD_inv	tail(약물 자리)	Compound	3.7464
+1	A	CtD_inv	tail(약물 자리)	Cellular Component	3.38833
+1	A	CtD_inv	tail(약물 자리)	Symptom	1.0109
+1	A	CtD_inv	tail(약물 자리)	Anatomy	0.974357
+1	A	CtD_inv	tail(약물 자리)	Pharmacologic Class	0.840383
+1	A	CtD_inv	tail(약물 자리)	Disease	0.331281
+1	A_prime	CtD	head(약물 자리)	Side Effect	2.01853
+1	A_prime	CtD	head(약물 자리)	Compound	0.524017
+1	A_prime	CtD	head(약물 자리)	Symptom	0.146937
+1	A_prime	CtD	head(약물 자리)	Anatomy	0.140918
+1	A_prime	CtD	head(약물 자리)	Pharmacologic Class	0.122153
+1	A_prime	CtD	head(약물 자리)	Disease	0.0474448
+1	A_prime	CtD	tail(질병 자리)	Side Effect	74.0127
+1	A_prime	CtD	tail(질병 자리)	Compound	19.214
+1	A_prime	CtD	tail(질병 자리)	Symptom	5.3877
+1	A_prime	CtD	tail(질병 자리)	Anatomy	5.167
+1	A_prime	CtD	tail(질병 자리)	Pharmacologic Class	4.47893
+1	A_prime	CtD	tail(질병 자리)	Disease	1.73964
+1	A_prime	CtD_inv	head(질병 자리)	Side Effect	2.01853
+1	A_prime	CtD_inv	head(질병 자리)	Compound	0.524017
+1	A_prime	CtD_inv	head(질병 자리)	Symptom	0.146937
+1	A_prime	CtD_inv	head(질병 자리)	Anatomy	0.140918
+1	A_prime	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122153
+1	A_prime	CtD_inv	head(질병 자리)	Disease	0.0474448
+1	A_prime	CtD_inv	tail(약물 자리)	Side Effect	74.0127
+1	A_prime	CtD_inv	tail(약물 자리)	Compound	19.214
+1	A_prime	CtD_inv	tail(약물 자리)	Symptom	5.3877
+1	A_prime	CtD_inv	tail(약물 자리)	Anatomy	5.167
+1	A_prime	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47893
+1	A_prime	CtD_inv	tail(약물 자리)	Disease	1.73964
+1	B	CtD	head(약물 자리)	Side Effect	2.01853
+1	B	CtD	head(약물 자리)	Compound	0.524017
+1	B	CtD	head(약물 자리)	Symptom	0.146937
+1	B	CtD	head(약물 자리)	Anatomy	0.140918
+1	B	CtD	head(약물 자리)	Pharmacologic Class	0.122153
+1	B	CtD	head(약물 자리)	Disease	0.0474448
+1	B	CtD	tail(질병 자리)	Side Effect	74.0127
+1	B	CtD	tail(질병 자리)	Compound	19.214
+1	B	CtD	tail(질병 자리)	Symptom	5.3877
+1	B	CtD	tail(질병 자리)	Anatomy	5.167
+1	B	CtD	tail(질병 자리)	Pharmacologic Class	4.47893
+1	B	CtD	tail(질병 자리)	Disease	1.73964
+1	B	CtD_inv	head(질병 자리)	Side Effect	2.01853
+1	B	CtD_inv	head(질병 자리)	Compound	0.524017
+1	B	CtD_inv	head(질병 자리)	Symptom	0.146937
+1	B	CtD_inv	head(질병 자리)	Anatomy	0.140918
+1	B	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122153
+1	B	CtD_inv	head(질병 자리)	Disease	0.0474448
+1	B	CtD_inv	tail(약물 자리)	Side Effect	74.0127
+1	B	CtD_inv	tail(약물 자리)	Compound	19.214
+1	B	CtD_inv	tail(약물 자리)	Symptom	5.3877
+1	B	CtD_inv	tail(약물 자리)	Anatomy	5.167
+1	B	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47893
+1	B	CtD_inv	tail(약물 자리)	Disease	1.73964
+1	C	CtD	head(약물 자리)	Compound	3
+1	C	CtD	tail(질병 자리)	Disease	110
+1	C	CtD_inv	head(질병 자리)	Disease	3
+1	C	CtD_inv	tail(약물 자리)	Compound	110
+1	D	CtD	head(약물 자리)	Compound	3
+1	D	CtD	tail(질병 자리)	Disease	110
+1	D	CtD_inv	head(질병 자리)	Disease	3
+1	D	CtD_inv	tail(약물 자리)	Compound	110
+2	A	CtD	head(약물 자리)	Gene	1.27187
+2	A	CtD	head(약물 자리)	Biological Process	0.756079
+2	A	CtD	head(약물 자리)	Side Effect	0.378737
+2	A	CtD	head(약물 자리)	Molecular Function	0.191594
+2	A	CtD	head(약물 자리)	Pathway	0.121042
+2	A	CtD	head(약물 자리)	Compound	0.102175
+2	A	CtD	head(약물 자리)	Cellular Component	0.0924089
+2	A	CtD	head(약물 자리)	Symptom	0.0275699
+2	A	CtD	head(약물 자리)	Anatomy	0.0265734
+2	A	CtD	head(약물 자리)	Pharmacologic Class	0.0229195
+2	A	CtD	head(약물 자리)	Disease	0.00903494
+2	A	CtD	tail(질병 자리)	Gene	46.6351
+2	A	CtD	tail(질병 자리)	Biological Process	27.7229
+2	A	CtD	tail(질병 자리)	Side Effect	13.887
+2	A	CtD	tail(질병 자리)	Molecular Function	7.02511
+2	A	CtD	tail(질병 자리)	Pathway	4.43819
+2	A	CtD	tail(질병 자리)	Compound	3.7464
+2	A	CtD	tail(질병 자리)	Cellular Component	3.38833
+2	A	CtD	tail(질병 자리)	Symptom	1.0109
+2	A	CtD	tail(질병 자리)	Anatomy	0.974357
+2	A	CtD	tail(질병 자리)	Pharmacologic Class	0.840383
+2	A	CtD	tail(질병 자리)	Disease	0.331281
+2	A	CtD_inv	head(질병 자리)	Gene	1.27187
+2	A	CtD_inv	head(질병 자리)	Biological Process	0.756079
+2	A	CtD_inv	head(질병 자리)	Side Effect	0.378737
+2	A	CtD_inv	head(질병 자리)	Molecular Function	0.191594
+2	A	CtD_inv	head(질병 자리)	Pathway	0.121042
+2	A	CtD_inv	head(질병 자리)	Compound	0.102175
+2	A	CtD_inv	head(질병 자리)	Cellular Component	0.0924089
+2	A	CtD_inv	head(질병 자리)	Symptom	0.0275699
+2	A	CtD_inv	head(질병 자리)	Anatomy	0.0265734
+2	A	CtD_inv	head(질병 자리)	Pharmacologic Class	0.0229195
+2	A	CtD_inv	head(질병 자리)	Disease	0.00903494
+2	A	CtD_inv	tail(약물 자리)	Gene	46.6351
+2	A	CtD_inv	tail(약물 자리)	Biological Process	27.7229
+2	A	CtD_inv	tail(약물 자리)	Side Effect	13.887
+2	A	CtD_inv	tail(약물 자리)	Molecular Function	7.02511
+2	A	CtD_inv	tail(약물 자리)	Pathway	4.43819
+2	A	CtD_inv	tail(약물 자리)	Compound	3.7464
+2	A	CtD_inv	tail(약물 자리)	Cellular Component	3.38833
+2	A	CtD_inv	tail(약물 자리)	Symptom	1.0109
+2	A	CtD_inv	tail(약물 자리)	Anatomy	0.974357
+2	A	CtD_inv	tail(약물 자리)	Pharmacologic Class	0.840383
+2	A	CtD_inv	tail(약물 자리)	Disease	0.331281
+2	A_prime	CtD	head(약물 자리)	Side Effect	2.01877
+2	A_prime	CtD	head(약물 자리)	Compound	0.523725
+2	A_prime	CtD	head(약물 자리)	Symptom	0.146955
+2	A_prime	CtD	head(약물 자리)	Anatomy	0.140935
+2	A_prime	CtD	head(약물 자리)	Pharmacologic Class	0.122167
+2	A_prime	CtD	head(약물 자리)	Disease	0.0474504
+2	A_prime	CtD	tail(질병 자리)	Side Effect	74.0215
+2	A_prime	CtD	tail(질병 자리)	Compound	19.2033
+2	A_prime	CtD	tail(질병 자리)	Symptom	5.38834
+2	A_prime	CtD	tail(질병 자리)	Anatomy	5.16761
+2	A_prime	CtD	tail(질병 자리)	Pharmacologic Class	4.47946
+2	A_prime	CtD	tail(질병 자리)	Disease	1.73985
+2	A_prime	CtD_inv	head(질병 자리)	Side Effect	2.01877
+2	A_prime	CtD_inv	head(질병 자리)	Compound	0.523725
+2	A_prime	CtD_inv	head(질병 자리)	Symptom	0.146955
+2	A_prime	CtD_inv	head(질병 자리)	Anatomy	0.140935
+2	A_prime	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122167
+2	A_prime	CtD_inv	head(질병 자리)	Disease	0.0474504
+2	A_prime	CtD_inv	tail(약물 자리)	Side Effect	74.0215
+2	A_prime	CtD_inv	tail(약물 자리)	Compound	19.2033
+2	A_prime	CtD_inv	tail(약물 자리)	Symptom	5.38834
+2	A_prime	CtD_inv	tail(약물 자리)	Anatomy	5.16761
+2	A_prime	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47946
+2	A_prime	CtD_inv	tail(약물 자리)	Disease	1.73985
+2	B	CtD	head(약물 자리)	Side Effect	2.01877
+2	B	CtD	head(약물 자리)	Compound	0.523725
+2	B	CtD	head(약물 자리)	Symptom	0.146955
+2	B	CtD	head(약물 자리)	Anatomy	0.140935
+2	B	CtD	head(약물 자리)	Pharmacologic Class	0.122167
+2	B	CtD	head(약물 자리)	Disease	0.0474504
+2	B	CtD	tail(질병 자리)	Side Effect	74.0215
+2	B	CtD	tail(질병 자리)	Compound	19.2033
+2	B	CtD	tail(질병 자리)	Symptom	5.38834
+2	B	CtD	tail(질병 자리)	Anatomy	5.16761
+2	B	CtD	tail(질병 자리)	Pharmacologic Class	4.47946
+2	B	CtD	tail(질병 자리)	Disease	1.73985
+2	B	CtD_inv	head(질병 자리)	Side Effect	2.01877
+2	B	CtD_inv	head(질병 자리)	Compound	0.523725
+2	B	CtD_inv	head(질병 자리)	Symptom	0.146955
+2	B	CtD_inv	head(질병 자리)	Anatomy	0.140935
+2	B	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122167
+2	B	CtD_inv	head(질병 자리)	Disease	0.0474504
+2	B	CtD_inv	tail(약물 자리)	Side Effect	74.0215
+2	B	CtD_inv	tail(약물 자리)	Compound	19.2033
+2	B	CtD_inv	tail(약물 자리)	Symptom	5.38834
+2	B	CtD_inv	tail(약물 자리)	Anatomy	5.16761
+2	B	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47946
+2	B	CtD_inv	tail(약물 자리)	Disease	1.73985
+2	C	CtD	head(약물 자리)	Compound	3
+2	C	CtD	tail(질병 자리)	Disease	110
+2	C	CtD_inv	head(질병 자리)	Disease	3
+2	C	CtD_inv	tail(약물 자리)	Compound	110
+2	D	CtD	head(약물 자리)	Compound	3
+2	D	CtD	tail(질병 자리)	Disease	110
+2	D	CtD_inv	head(질병 자리)	Disease	3
+2	D	CtD_inv	tail(약물 자리)	Compound	110
+3	A	CtD	head(약물 자리)	Gene	1.27187
+3	A	CtD	head(약물 자리)	Biological Process	0.756079
+3	A	CtD	head(약물 자리)	Side Effect	0.378737
+3	A	CtD	head(약물 자리)	Molecular Function	0.191594
+3	A	CtD	head(약물 자리)	Pathway	0.121042
+3	A	CtD	head(약물 자리)	Compound	0.102175
+3	A	CtD	head(약물 자리)	Cellular Component	0.0924089
+3	A	CtD	head(약물 자리)	Symptom	0.0275699
+3	A	CtD	head(약물 자리)	Anatomy	0.0265734
+3	A	CtD	head(약물 자리)	Pharmacologic Class	0.0229195
+3	A	CtD	head(약물 자리)	Disease	0.00903494
+3	A	CtD	tail(질병 자리)	Gene	46.6351
+3	A	CtD	tail(질병 자리)	Biological Process	27.7229
+3	A	CtD	tail(질병 자리)	Side Effect	13.887
+3	A	CtD	tail(질병 자리)	Molecular Function	7.02511
+3	A	CtD	tail(질병 자리)	Pathway	4.43819
+3	A	CtD	tail(질병 자리)	Compound	3.7464
+3	A	CtD	tail(질병 자리)	Cellular Component	3.38833
+3	A	CtD	tail(질병 자리)	Symptom	1.0109
+3	A	CtD	tail(질병 자리)	Anatomy	0.974357
+3	A	CtD	tail(질병 자리)	Pharmacologic Class	0.840383
+3	A	CtD	tail(질병 자리)	Disease	0.331281
+3	A	CtD_inv	head(질병 자리)	Gene	1.27187
+3	A	CtD_inv	head(질병 자리)	Biological Process	0.756079
+3	A	CtD_inv	head(질병 자리)	Side Effect	0.378737
+3	A	CtD_inv	head(질병 자리)	Molecular Function	0.191594
+3	A	CtD_inv	head(질병 자리)	Pathway	0.121042
+3	A	CtD_inv	head(질병 자리)	Compound	0.102175
+3	A	CtD_inv	head(질병 자리)	Cellular Component	0.0924089
+3	A	CtD_inv	head(질병 자리)	Symptom	0.0275699
+3	A	CtD_inv	head(질병 자리)	Anatomy	0.0265734
+3	A	CtD_inv	head(질병 자리)	Pharmacologic Class	0.0229195
+3	A	CtD_inv	head(질병 자리)	Disease	0.00903494
+3	A	CtD_inv	tail(약물 자리)	Gene	46.6351
+3	A	CtD_inv	tail(약물 자리)	Biological Process	27.7229
+3	A	CtD_inv	tail(약물 자리)	Side Effect	13.887
+3	A	CtD_inv	tail(약물 자리)	Molecular Function	7.02511
+3	A	CtD_inv	tail(약물 자리)	Pathway	4.43819
+3	A	CtD_inv	tail(약물 자리)	Compound	3.7464
+3	A	CtD_inv	tail(약물 자리)	Cellular Component	3.38833
+3	A	CtD_inv	tail(약물 자리)	Symptom	1.0109
+3	A	CtD_inv	tail(약물 자리)	Anatomy	0.974357
+3	A	CtD_inv	tail(약물 자리)	Pharmacologic Class	0.840383
+3	A	CtD_inv	tail(약물 자리)	Disease	0.331281
+3	A_prime	CtD	head(약물 자리)	Side Effect	2.01853
+3	A_prime	CtD	head(약물 자리)	Compound	0.524017
+3	A_prime	CtD	head(약물 자리)	Symptom	0.146937
+3	A_prime	CtD	head(약물 자리)	Anatomy	0.140918
+3	A_prime	CtD	head(약물 자리)	Pharmacologic Class	0.122153
+3	A_prime	CtD	head(약물 자리)	Disease	0.0474448
+3	A_prime	CtD	tail(질병 자리)	Side Effect	74.0127
+3	A_prime	CtD	tail(질병 자리)	Compound	19.214
+3	A_prime	CtD	tail(질병 자리)	Symptom	5.3877
+3	A_prime	CtD	tail(질병 자리)	Anatomy	5.167
+3	A_prime	CtD	tail(질병 자리)	Pharmacologic Class	4.47893
+3	A_prime	CtD	tail(질병 자리)	Disease	1.73964
+3	A_prime	CtD_inv	head(질병 자리)	Side Effect	2.01853
+3	A_prime	CtD_inv	head(질병 자리)	Compound	0.524017
+3	A_prime	CtD_inv	head(질병 자리)	Symptom	0.146937
+3	A_prime	CtD_inv	head(질병 자리)	Anatomy	0.140918
+3	A_prime	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122153
+3	A_prime	CtD_inv	head(질병 자리)	Disease	0.0474448
+3	A_prime	CtD_inv	tail(약물 자리)	Side Effect	74.0127
+3	A_prime	CtD_inv	tail(약물 자리)	Compound	19.214
+3	A_prime	CtD_inv	tail(약물 자리)	Symptom	5.3877
+3	A_prime	CtD_inv	tail(약물 자리)	Anatomy	5.167
+3	A_prime	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47893
+3	A_prime	CtD_inv	tail(약물 자리)	Disease	1.73964
+3	B	CtD	head(약물 자리)	Side Effect	2.01853
+3	B	CtD	head(약물 자리)	Compound	0.524017
+3	B	CtD	head(약물 자리)	Symptom	0.146937
+3	B	CtD	head(약물 자리)	Anatomy	0.140918
+3	B	CtD	head(약물 자리)	Pharmacologic Class	0.122153
+3	B	CtD	head(약물 자리)	Disease	0.0474448
+3	B	CtD	tail(질병 자리)	Side Effect	74.0127
+3	B	CtD	tail(질병 자리)	Compound	19.214
+3	B	CtD	tail(질병 자리)	Symptom	5.3877
+3	B	CtD	tail(질병 자리)	Anatomy	5.167
+3	B	CtD	tail(질병 자리)	Pharmacologic Class	4.47893
+3	B	CtD	tail(질병 자리)	Disease	1.73964
+3	B	CtD_inv	head(질병 자리)	Side Effect	2.01853
+3	B	CtD_inv	head(질병 자리)	Compound	0.524017
+3	B	CtD_inv	head(질병 자리)	Symptom	0.146937
+3	B	CtD_inv	head(질병 자리)	Anatomy	0.140918
+3	B	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122153
+3	B	CtD_inv	head(질병 자리)	Disease	0.0474448
+3	B	CtD_inv	tail(약물 자리)	Side Effect	74.0127
+3	B	CtD_inv	tail(약물 자리)	Compound	19.214
+3	B	CtD_inv	tail(약물 자리)	Symptom	5.3877
+3	B	CtD_inv	tail(약물 자리)	Anatomy	5.167
+3	B	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47893
+3	B	CtD_inv	tail(약물 자리)	Disease	1.73964
+3	C	CtD	head(약물 자리)	Compound	3
+3	C	CtD	tail(질병 자리)	Disease	110
+3	C	CtD_inv	head(질병 자리)	Disease	3
+3	C	CtD_inv	tail(약물 자리)	Compound	110
+3	D	CtD	head(약물 자리)	Compound	3
+3	D	CtD	tail(질병 자리)	Disease	110
+3	D	CtD_inv	head(질병 자리)	Disease	3
+3	D	CtD_inv	tail(약물 자리)	Compound	110
+4	A	CtD	head(약물 자리)	Gene	1.27187
+4	A	CtD	head(약물 자리)	Biological Process	0.756079
+4	A	CtD	head(약물 자리)	Side Effect	0.378737
+4	A	CtD	head(약물 자리)	Molecular Function	0.191594
+4	A	CtD	head(약물 자리)	Pathway	0.121042
+4	A	CtD	head(약물 자리)	Compound	0.102175
+4	A	CtD	head(약물 자리)	Cellular Component	0.0924089
+4	A	CtD	head(약물 자리)	Symptom	0.0275699
+4	A	CtD	head(약물 자리)	Anatomy	0.0265734
+4	A	CtD	head(약물 자리)	Pharmacologic Class	0.0229195
+4	A	CtD	head(약물 자리)	Disease	0.00903494
+4	A	CtD	tail(질병 자리)	Gene	46.6351
+4	A	CtD	tail(질병 자리)	Biological Process	27.7229
+4	A	CtD	tail(질병 자리)	Side Effect	13.887
+4	A	CtD	tail(질병 자리)	Molecular Function	7.02511
+4	A	CtD	tail(질병 자리)	Pathway	4.43819
+4	A	CtD	tail(질병 자리)	Compound	3.7464
+4	A	CtD	tail(질병 자리)	Cellular Component	3.38833
+4	A	CtD	tail(질병 자리)	Symptom	1.0109
+4	A	CtD	tail(질병 자리)	Anatomy	0.974357
+4	A	CtD	tail(질병 자리)	Pharmacologic Class	0.840383
+4	A	CtD	tail(질병 자리)	Disease	0.331281
+4	A	CtD_inv	head(질병 자리)	Gene	1.27187
+4	A	CtD_inv	head(질병 자리)	Biological Process	0.756079
+4	A	CtD_inv	head(질병 자리)	Side Effect	0.378737
+4	A	CtD_inv	head(질병 자리)	Molecular Function	0.191594
+4	A	CtD_inv	head(질병 자리)	Pathway	0.121042
+4	A	CtD_inv	head(질병 자리)	Compound	0.102175
+4	A	CtD_inv	head(질병 자리)	Cellular Component	0.0924089
+4	A	CtD_inv	head(질병 자리)	Symptom	0.0275699
+4	A	CtD_inv	head(질병 자리)	Anatomy	0.0265734
+4	A	CtD_inv	head(질병 자리)	Pharmacologic Class	0.0229195
+4	A	CtD_inv	head(질병 자리)	Disease	0.00903494
+4	A	CtD_inv	tail(약물 자리)	Gene	46.6351
+4	A	CtD_inv	tail(약물 자리)	Biological Process	27.7229
+4	A	CtD_inv	tail(약물 자리)	Side Effect	13.887
+4	A	CtD_inv	tail(약물 자리)	Molecular Function	7.02511
+4	A	CtD_inv	tail(약물 자리)	Pathway	4.43819
+4	A	CtD_inv	tail(약물 자리)	Compound	3.7464
+4	A	CtD_inv	tail(약물 자리)	Cellular Component	3.38833
+4	A	CtD_inv	tail(약물 자리)	Symptom	1.0109
+4	A	CtD_inv	tail(약물 자리)	Anatomy	0.974357
+4	A	CtD_inv	tail(약물 자리)	Pharmacologic Class	0.840383
+4	A	CtD_inv	tail(약물 자리)	Disease	0.331281
+4	A_prime	CtD	head(약물 자리)	Side Effect	2.01829
+4	A_prime	CtD	head(약물 자리)	Compound	0.52431
+4	A_prime	CtD	head(약물 자리)	Symptom	0.14692
+4	A_prime	CtD	head(약물 자리)	Anatomy	0.140902
+4	A_prime	CtD	head(약물 자리)	Pharmacologic Class	0.122138
+4	A_prime	CtD	head(약물 자리)	Disease	0.0474392
+4	A_prime	CtD	tail(질병 자리)	Side Effect	74.004
+4	A_prime	CtD	tail(질병 자리)	Compound	19.2247
+4	A_prime	CtD	tail(질병 자리)	Symptom	5.38707
+4	A_prime	CtD	tail(질병 자리)	Anatomy	5.16639
+4	A_prime	CtD	tail(질병 자리)	Pharmacologic Class	4.4784
+4	A_prime	CtD	tail(질병 자리)	Disease	1.73944
+4	A_prime	CtD_inv	head(질병 자리)	Side Effect	2.01829
+4	A_prime	CtD_inv	head(질병 자리)	Compound	0.52431
+4	A_prime	CtD_inv	head(질병 자리)	Symptom	0.14692
+4	A_prime	CtD_inv	head(질병 자리)	Anatomy	0.140902
+4	A_prime	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122138
+4	A_prime	CtD_inv	head(질병 자리)	Disease	0.0474392
+4	A_prime	CtD_inv	tail(약물 자리)	Side Effect	74.004
+4	A_prime	CtD_inv	tail(약물 자리)	Compound	19.2247
+4	A_prime	CtD_inv	tail(약물 자리)	Symptom	5.38707
+4	A_prime	CtD_inv	tail(약물 자리)	Anatomy	5.16639
+4	A_prime	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.4784
+4	A_prime	CtD_inv	tail(약물 자리)	Disease	1.73944
+4	B	CtD	head(약물 자리)	Side Effect	2.01829
+4	B	CtD	head(약물 자리)	Compound	0.52431
+4	B	CtD	head(약물 자리)	Symptom	0.14692
+4	B	CtD	head(약물 자리)	Anatomy	0.140902
+4	B	CtD	head(약물 자리)	Pharmacologic Class	0.122138
+4	B	CtD	head(약물 자리)	Disease	0.0474392
+4	B	CtD	tail(질병 자리)	Side Effect	74.004
+4	B	CtD	tail(질병 자리)	Compound	19.2247
+4	B	CtD	tail(질병 자리)	Symptom	5.38707
+4	B	CtD	tail(질병 자리)	Anatomy	5.16639
+4	B	CtD	tail(질병 자리)	Pharmacologic Class	4.4784
+4	B	CtD	tail(질병 자리)	Disease	1.73944
+4	B	CtD_inv	head(질병 자리)	Side Effect	2.01829
+4	B	CtD_inv	head(질병 자리)	Compound	0.52431
+4	B	CtD_inv	head(질병 자리)	Symptom	0.14692
+4	B	CtD_inv	head(질병 자리)	Anatomy	0.140902
+4	B	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122138
+4	B	CtD_inv	head(질병 자리)	Disease	0.0474392
+4	B	CtD_inv	tail(약물 자리)	Side Effect	74.004
+4	B	CtD_inv	tail(약물 자리)	Compound	19.2247
+4	B	CtD_inv	tail(약물 자리)	Symptom	5.38707
+4	B	CtD_inv	tail(약물 자리)	Anatomy	5.16639
+4	B	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.4784
+4	B	CtD_inv	tail(약물 자리)	Disease	1.73944
+4	C	CtD	head(약물 자리)	Compound	3
+4	C	CtD	tail(질병 자리)	Disease	110
+4	C	CtD_inv	head(질병 자리)	Disease	3
+4	C	CtD_inv	tail(약물 자리)	Compound	110
+4	D	CtD	head(약물 자리)	Compound	3
+4	D	CtD	tail(질병 자리)	Disease	110
+4	D	CtD_inv	head(질병 자리)	Disease	3
+4	D	CtD_inv	tail(약물 자리)	Compound	110
+5	A	CtD	head(약물 자리)	Gene	1.27187
+5	A	CtD	head(약물 자리)	Biological Process	0.756079
+5	A	CtD	head(약물 자리)	Side Effect	0.378737
+5	A	CtD	head(약물 자리)	Molecular Function	0.191594
+5	A	CtD	head(약물 자리)	Pathway	0.121042
+5	A	CtD	head(약물 자리)	Compound	0.102175
+5	A	CtD	head(약물 자리)	Cellular Component	0.0924089
+5	A	CtD	head(약물 자리)	Symptom	0.0275699
+5	A	CtD	head(약물 자리)	Anatomy	0.0265734
+5	A	CtD	head(약물 자리)	Pharmacologic Class	0.0229195
+5	A	CtD	head(약물 자리)	Disease	0.00903494
+5	A	CtD	tail(질병 자리)	Gene	46.6351
+5	A	CtD	tail(질병 자리)	Biological Process	27.7229
+5	A	CtD	tail(질병 자리)	Side Effect	13.887
+5	A	CtD	tail(질병 자리)	Molecular Function	7.02511
+5	A	CtD	tail(질병 자리)	Pathway	4.43819
+5	A	CtD	tail(질병 자리)	Compound	3.7464
+5	A	CtD	tail(질병 자리)	Cellular Component	3.38833
+5	A	CtD	tail(질병 자리)	Symptom	1.0109
+5	A	CtD	tail(질병 자리)	Anatomy	0.974357
+5	A	CtD	tail(질병 자리)	Pharmacologic Class	0.840383
+5	A	CtD	tail(질병 자리)	Disease	0.331281
+5	A	CtD_inv	head(질병 자리)	Gene	1.27187
+5	A	CtD_inv	head(질병 자리)	Biological Process	0.756079
+5	A	CtD_inv	head(질병 자리)	Side Effect	0.378737
+5	A	CtD_inv	head(질병 자리)	Molecular Function	0.191594
+5	A	CtD_inv	head(질병 자리)	Pathway	0.121042
+5	A	CtD_inv	head(질병 자리)	Compound	0.102175
+5	A	CtD_inv	head(질병 자리)	Cellular Component	0.0924089
+5	A	CtD_inv	head(질병 자리)	Symptom	0.0275699
+5	A	CtD_inv	head(질병 자리)	Anatomy	0.0265734
+5	A	CtD_inv	head(질병 자리)	Pharmacologic Class	0.0229195
+5	A	CtD_inv	head(질병 자리)	Disease	0.00903494
+5	A	CtD_inv	tail(약물 자리)	Gene	46.6351
+5	A	CtD_inv	tail(약물 자리)	Biological Process	27.7229
+5	A	CtD_inv	tail(약물 자리)	Side Effect	13.887
+5	A	CtD_inv	tail(약물 자리)	Molecular Function	7.02511
+5	A	CtD_inv	tail(약물 자리)	Pathway	4.43819
+5	A	CtD_inv	tail(약물 자리)	Compound	3.7464
+5	A	CtD_inv	tail(약물 자리)	Cellular Component	3.38833
+5	A	CtD_inv	tail(약물 자리)	Symptom	1.0109
+5	A	CtD_inv	tail(약물 자리)	Anatomy	0.974357
+5	A	CtD_inv	tail(약물 자리)	Pharmacologic Class	0.840383
+5	A	CtD_inv	tail(약물 자리)	Disease	0.331281
+5	A_prime	CtD	head(약물 자리)	Side Effect	2.01805
+5	A_prime	CtD	head(약물 자리)	Compound	0.524602
+5	A_prime	CtD	head(약물 자리)	Symptom	0.146903
+5	A_prime	CtD	head(약물 자리)	Anatomy	0.140885
+5	A_prime	CtD	head(약물 자리)	Pharmacologic Class	0.122124
+5	A_prime	CtD	head(약물 자리)	Disease	0.0474336
+5	A_prime	CtD	tail(질병 자리)	Side Effect	73.9953
+5	A_prime	CtD	tail(질병 자리)	Compound	19.2354
+5	A_prime	CtD	tail(질병 자리)	Symptom	5.38643
+5	A_prime	CtD	tail(질병 자리)	Anatomy	5.16578
+5	A_prime	CtD	tail(질병 자리)	Pharmacologic Class	4.47788
+5	A_prime	CtD	tail(질병 자리)	Disease	1.73923
+5	A_prime	CtD_inv	head(질병 자리)	Side Effect	2.01805
+5	A_prime	CtD_inv	head(질병 자리)	Compound	0.524602
+5	A_prime	CtD_inv	head(질병 자리)	Symptom	0.146903
+5	A_prime	CtD_inv	head(질병 자리)	Anatomy	0.140885
+5	A_prime	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122124
+5	A_prime	CtD_inv	head(질병 자리)	Disease	0.0474336
+5	A_prime	CtD_inv	tail(약물 자리)	Side Effect	73.9953
+5	A_prime	CtD_inv	tail(약물 자리)	Compound	19.2354
+5	A_prime	CtD_inv	tail(약물 자리)	Symptom	5.38643
+5	A_prime	CtD_inv	tail(약물 자리)	Anatomy	5.16578
+5	A_prime	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47788
+5	A_prime	CtD_inv	tail(약물 자리)	Disease	1.73923
+5	B	CtD	head(약물 자리)	Side Effect	2.01805
+5	B	CtD	head(약물 자리)	Compound	0.524602
+5	B	CtD	head(약물 자리)	Symptom	0.146903
+5	B	CtD	head(약물 자리)	Anatomy	0.140885
+5	B	CtD	head(약물 자리)	Pharmacologic Class	0.122124
+5	B	CtD	head(약물 자리)	Disease	0.0474336
+5	B	CtD	tail(질병 자리)	Side Effect	73.9953
+5	B	CtD	tail(질병 자리)	Compound	19.2354
+5	B	CtD	tail(질병 자리)	Symptom	5.38643
+5	B	CtD	tail(질병 자리)	Anatomy	5.16578
+5	B	CtD	tail(질병 자리)	Pharmacologic Class	4.47788
+5	B	CtD	tail(질병 자리)	Disease	1.73923
+5	B	CtD_inv	head(질병 자리)	Side Effect	2.01805
+5	B	CtD_inv	head(질병 자리)	Compound	0.524602
+5	B	CtD_inv	head(질병 자리)	Symptom	0.146903
+5	B	CtD_inv	head(질병 자리)	Anatomy	0.140885
+5	B	CtD_inv	head(질병 자리)	Pharmacologic Class	0.122124
+5	B	CtD_inv	head(질병 자리)	Disease	0.0474336
+5	B	CtD_inv	tail(약물 자리)	Side Effect	73.9953
+5	B	CtD_inv	tail(약물 자리)	Compound	19.2354
+5	B	CtD_inv	tail(약물 자리)	Symptom	5.38643
+5	B	CtD_inv	tail(약물 자리)	Anatomy	5.16578
+5	B	CtD_inv	tail(약물 자리)	Pharmacologic Class	4.47788
+5	B	CtD_inv	tail(약물 자리)	Disease	1.73923
+5	C	CtD	head(약물 자리)	Compound	3
+5	C	CtD	tail(질병 자리)	Disease	110
+5	C	CtD_inv	head(질병 자리)	Disease	3
+5	C	CtD_inv	tail(약물 자리)	Compound	110
+5	D	CtD	head(약물 자리)	Compound	3
+5	D	CtD	tail(질병 자리)	Disease	110
+5	D	CtD_inv	head(질병 자리)	Disease	3
+5	D	CtD_inv	tail(약물 자리)	Compound	110

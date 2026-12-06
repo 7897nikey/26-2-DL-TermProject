@@ -1,0 +1,51 @@
+{
+  "adapter_info": {
+    "direction": "inverse",
+    "graph_variant": "keep",
+    "n_isolated_compound": 14,
+    "n_isolated_disease": 1,
+    "relation_id": 30,
+    "zero_isolated": true
+  },
+  "analysis_baseline": [
+    "keep",
+    "deg"
+  ],
+  "condition": "A",
+  "fold": 3,
+  "git_commit": "b331df9efdbffd4549dc87a5a89d756434f31a1a",
+  "git_dirty": false,
+  "manifest_sha256": "5e45631380a1bb31837473b01f36bc35e81589d129ed8e8a4747abf2be8eb7fe",
+  "model_name": "pop_deg_keep",
+  "seed": 0,
+  "split": "test",
+  "summary": {
+    "E1": {
+      "hits@1": 0.0,
+      "hits@10": 0.04666666666666667,
+      "hits@3": 0.02666666666666667,
+      "mean_rank": 297.5833333333333,
+      "mrr_macro": 0.02229357627442557,
+      "mrr_micro": 0.025784316934527412,
+      "n": 150
+    },
+    "E2": {
+      "hits@1": 0.0,
+      "hits@10": 0.04666666666666667,
+      "hits@3": 0.02666666666666667,
+      "mean_rank": 299.33,
+      "mrr_macro": 0.022247064790561683,
+      "mrr_micro": 0.025747001522404726,
+      "n": 150
+    },
+    "E3": {
+      "hits@1": 0.0,
+      "hits@10": 0.046357615894039736,
+      "hits@3": 0.026490066225165563,
+      "mean_rank": 306.7615894039735,
+      "mrr_macro": 0.02221928373366016,
+      "mrr_micro": 0.02558115040130982,
+      "n": 151
+    }
+  }
+}
